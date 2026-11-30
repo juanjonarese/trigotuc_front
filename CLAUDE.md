@@ -87,6 +87,13 @@ Default redirect: `/` y rutas desconocidas → `/login`.
 
 > El gateo por rol en el frontend es **cosmético** (oculta secciones del sidebar). La autorización real la aplica el backend con JWT + middleware. No confiar en el front para seguridad.
 
+> ⚠️ **Desde el 2026-11-30 el menú, las rutas y los botones van por PERMISOS del
+> usuario, no por rol** (`utils/permisos.js`: `tienePermiso(clave)`,
+> `RUTAS_PERMISO` para `ProtectedRoute`, `entradaEmpresa`). Los tildes se
+> cargan en Altas → Usuarios (`components/TablaPermisos.jsx`); el rol solo da
+> los de por defecto. Lo de abajo sobre `mandaTodo` y roles describe el
+> comportamiento por defecto de cada rol. Catálogo: `trigotuc_back/utils/permisos.js`.
+
 **`admin`** (2026-09-21) es el superadmin operativo: ve y hace lo mismo que el
 `superadmin` salvo **Usuarios**, **Actividad** y el botón **Resetear
 proyección**. En el front eso son dos cosas:

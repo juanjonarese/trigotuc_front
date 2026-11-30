@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { tienePermiso } from "../../utils/permisos";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import Layout from "../../components/Layout";
@@ -201,12 +202,16 @@ const ForratucStockPage = () => {
             Forratuc — Stock
           </h1>
           <div className="d-flex gap-2">
+            {tienePermiso("forratuc.stock.ingresar") && (
             <button className="btn btn-success btn-sm" onClick={() => setIngresoAbierto(true)} disabled={!stock}>
               <i className="bi bi-box-arrow-in-down me-1"></i>Ingresar mercadería
             </button>
+            )}
+            {tienePermiso("forratuc.stock.ajuste") && (
             <button className="btn btn-outline-danger btn-sm" onClick={() => setAjusteAbierto(true)} disabled={!stock}>
               <i className="bi bi-box-arrow-up me-1"></i>Ajuste por depósito
             </button>
+            )}
             <button className="btn btn-outline-primary btn-sm" onClick={imprimirConteo} disabled={!stock}>
               <i className="bi bi-printer me-1"></i>Planilla de conteo
             </button>
@@ -372,7 +377,7 @@ const ForratucStockPage = () => {
                 <div className="card-body">
                   <HistorialStock key={lugar} historial={historial} cargando={cargandoHistorial}
                     tituloLugar={tituloLugar} mostrarRubro={lugar === "forrajeria"}
-                    onAnular={anularIngreso} onImprimirAjuste={imprimirAjuste} />
+                    onAnular={tienePermiso("forratuc.stock.ingresar", "forratuc.stock.ajuste") ? anularIngreso : undefined} onImprimirAjuste={imprimirAjuste} />
                 </div>
               )}
             </div>

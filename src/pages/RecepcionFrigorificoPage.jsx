@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { tienePermiso } from "../utils/permisos";
 import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
 import Pagination from "../components/Pagination";
@@ -403,17 +404,17 @@ const ConfirmarModal = ({ despacho, onClose, onConfirmado, esAdmin }) => {
 
 // ── Página principal ─────────────────────────────────────────────────────────
 const RecepcionFrigorificoPage = () => {
-  const rolUsuario     = localStorage.getItem("rolUsuario");
-  const puedeLiberar   = ["superadmin", "admin", "administracion_frigorifico"].includes(rolUsuario);
-  const puedeConfirmar = ["superadmin", "admin", "frigorifico"].includes(rolUsuario);
+  // Permisos (30/11): acciones de Recepción de Órdenes.
+  const puedeLiberar   = tienePermiso("frigo.recepcion-ordenes.liberar");
+  const puedeConfirmar = tienePermiso("frigo.recepcion-ordenes.entregar");
   // Baja de envíos cargados por error (ej. el mismo envío mandado dos veces).
   // Solo mientras siga pendiente de recepción en destino — el backend valida igual.
-  const puedeEliminarEnvios = ["superadmin", "admin", "frigorifico", "administracion_frigorifico"].includes(rolUsuario);
+  const puedeEliminarEnvios = tienePermiso("frigo.envio-camara", "frigo.recepcion-ordenes.entregar");
   // Corregir un envío cargado mal. Mismo alcance que eliminarlo — editar es menos
   // destructivo — y con el mismo corte: solo mientras siga pendiente de recepción,
   // salvo superadmin y admin. El backend valida igual.
   const puedeEditarEnvio = (e) =>
-    (rolUsuario === "superadmin" || rolUsuario === "admin") ||
+    tienePermiso("frigo.envio-camara.corregir-recibido") ||
     (puedeEliminarEnvios && e.estado === "pendiente");
 
   const [despachos, setDespachos]     = useState([]);

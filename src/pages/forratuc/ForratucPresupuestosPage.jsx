@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { tienePermiso } from "../../utils/permisos";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import Layout from "../../components/Layout";
@@ -1349,7 +1350,7 @@ const ForratucPresupuestosPage = () => {
                                   <i className="bi bi-pencil"></i>
                                 </button>
                               )}
-                              {!anulado && (
+                              {!anulado && tienePermiso("forratuc.presupuestos.anular") && (
                                 <button className="btn btn-sm btn-outline-danger" title="Anular" onClick={() => anular(p)}>
                                   <i className="bi bi-x-circle"></i>
                                 </button>

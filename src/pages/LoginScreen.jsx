@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import "../css/Login.css";
 import Footer from "../components/Footer";
 import BannerPrueba from "../components/BannerPrueba";
-import { inicioEmpresa } from "../utils/empresas";
+import { entradaEmpresa, guardarPermisos } from "../utils/permisos";
 
 const LoginScreen = () => {
   const navigate = useNavigate();
@@ -63,13 +63,15 @@ const LoginScreen = () => {
         localStorage.setItem("nombreUsuario", data.nombreUsuario || "");
         const empresas = Array.isArray(data.empresas) ? data.empresas : [];
         localStorage.setItem("empresas", JSON.stringify(empresas));
+        // Permisos por usuario (2026-11-30): menú, rutas y botones.
+        guardarPermisos(data.permisos);
 
         // Con más de una empresa, primero se elige en las tarjetas de inicio;
         // con una sola, directo a su pantalla según el rol.
         if (empresas.length > 1) {
           navigate("/inicio");
         } else {
-          navigate(inicioEmpresa(empresas[0]?.clave, data.rolUsuario));
+          navigate(entradaEmpresa(empresas[0]?.clave));
         }
       } else {
         setError(data.msg || "Usuario o contraseña incorrectos");

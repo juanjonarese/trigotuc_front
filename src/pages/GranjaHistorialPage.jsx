@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { tienePermiso } from "../utils/permisos";
 import Layout from "../components/Layout";
 import Pagination from "../components/Pagination";
 import { obtenerLotesGranja, actualizarLoteGranja, eliminarLoteGranja } from "../services/api";
@@ -146,9 +147,9 @@ const EditarIngresoModal = ({ lote, onClose, onGuardado }) => {
 };
 
 const GranjaHistorialPage = () => {
-  const rolUsuario  = localStorage.getItem("rolUsuario");
-  const puedeEditar  = (rolUsuario === "superadmin" || rolUsuario === "admin") || rolUsuario === "frigorifico";
-  const mandaTodo = (rolUsuario === "superadmin" || rolUsuario === "admin");
+  // Permisos (30/11): los mismos que pide el back para editar y borrar el ingreso.
+  const puedeEditar  = tienePermiso("frigo.faena", "granja.ingreso-pollitos.enviar");
+  const mandaTodo = tienePermiso("granja.ingreso-pollitos.enviar");
 
   const [lotes, setLotes]       = useState([]);
   const [loading, setLoading]   = useState(true);

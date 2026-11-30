@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { tienePermiso } from "../utils/permisos";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import CalibreTable, { calcularCajones } from "../components/CalibreTable";
@@ -53,8 +54,7 @@ const VOLVER_A = "/frigorifico/lotes/nuevo";
 const LoteFaenaCrearPage = () => {
   const navigate = useNavigate();
 
-  const rolUsuario = localStorage.getItem("rolUsuario");
-  const puedeCrear = (rolUsuario === "superadmin" || rolUsuario === "admin") || rolUsuario === "frigorifico";
+  const puedeCrear = tienePermiso("frigo.faena"); // permisos (30/11)
 
   const [recepciones, setRecepciones]   = useState([]);
   const [loadingRec, setLoadingRec]     = useState(true);

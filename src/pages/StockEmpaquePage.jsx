@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { tienePermiso } from "../utils/permisos";
 import Layout from "../components/Layout";
 import {
   obtenerStockArticulos,
@@ -17,9 +18,9 @@ import { obtenerFechaHoy, ajustarFechaParaGuardar } from "../utils/dateUtils";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
 
-const rolUsuario  = () => localStorage.getItem("rolUsuario");
-const esAdmin     = () => (rolUsuario() === "superadmin" || rolUsuario() === "admin");
-const mandaTodo = () => (rolUsuario() === "superadmin" || rolUsuario() === "admin");
+// Permisos (30/11): alta de artículos y proveedores.
+const esAdmin     = () => tienePermiso("frigo.stock-empaque.abm");
+const mandaTodo = esAdmin;
 
 const fmtNum   = (n) => n != null ? new Intl.NumberFormat("es-AR").format(n) : "—";
 const fmtFecha = (f) => f ? new Date(f).toLocaleDateString("es-AR") : "—";

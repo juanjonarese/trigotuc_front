@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { tienePermiso } from "../utils/permisos";
 import Layout from "../components/Layout";
 import Almanaque from "../components/Almanaque";
 import ConfigGalponesModal from "../components/ConfigGalponesModal";
@@ -32,7 +33,7 @@ const ProyeccionPage = () => {
   // el `admin` toca los parámetros (mueve números, se corrige volviendo a
   // tocarlos) pero no resetea el módulo (borra todo y no se deshace).
   const rolUsuario = localStorage.getItem("rolUsuario");
-  const puedeEditarParametros = rolUsuario === "superadmin" || rolUsuario === "admin";
+  const puedeEditarParametros = tienePermiso("avicola.proyeccion.parametros"); // permisos (30/11)
   const puedeResetear = rolUsuario === "superadmin";
   const [reseteando, setReseteando] = useState(false);
 

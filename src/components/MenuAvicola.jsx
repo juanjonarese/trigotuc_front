@@ -1,14 +1,15 @@
 import React from "react";
+import { tienePermiso, esSuperadmin } from "../utils/permisos";
 
 // Menú de Trigotuc Avícola: Panel, Proyección, Salida Mostrador, Envío de
 // alimento y las secciones Reproductoras, Granja y Frigorífico. Lo elige
 // `Layout` según la empresa actual; `grupo` son los ítems del grupo (Altas,
 // Actividad), que van entre Proyección y Salida Mostrador.
 const MenuAvicola = ({ ctx, grupo }) => {
-  const { navigate, location, isActive, rolUsuario, mandaTodo, seccionAbierta, toggleSeccion } = ctx;
+  const { navigate, location, isActive, seccionAbierta, toggleSeccion } = ctx;
   return (
     <>
-      {rolUsuario !== "frigorifico" && rolUsuario !== "granja" && rolUsuario !== "chofer" && rolUsuario !== "reproductoras" && (
+      {tienePermiso("avicola.panel") && (
         <a
           href="#"
           className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
@@ -26,7 +27,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
 
       {/* Proyección: cruce de los nacimientos contra los galpones de
           engorde. Vive en la raíz porque toca Reproductores y Granja. */}
-      {(mandaTodo || rolUsuario === "administracion_frigorifico" || rolUsuario === "administracion_granja") && (
+      {tienePermiso("avicola.proyeccion") && (
         <a
           href="#"
           className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
@@ -49,7 +50,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
           sigue siendo /frigorifico/salida-mostrador para no romper enlaces.
           Desde el 2026-10-30 (pedido del usuario) vive solo acá, también para
           quien tiene Forratuc: Forratuc vende con presupuestos. */}
-      {(mandaTodo || rolUsuario === "administracion_frigorifico" || rolUsuario === "administracion_granja") && (
+      {tienePermiso("avicola.salida-mostrador") && (
         <a
           href="#"
           className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
@@ -65,7 +66,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
       {/* Productos (2026-11-04): los de la avícola (pollo, trozado, huevo,
           pollitos), que vende Forratuc. Los administra la avícola. ⚠️ Solo
           superadmin mientras se define con el cliente (el back también). */}
-      {rolUsuario === "superadmin" && (
+      {tienePermiso("avicola.productos") && (
         <a
           href="#"
           className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
@@ -81,7 +82,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
       {/* Envío de alimento — Trigotuc despacha a las granjas. Solo despacha
           administración. Desde el 2026-09-30 es un botón suelto: la recepción
           y los silos viven en Reproductoras (Silos), donde se recibe y se pesa. */}
-      {mandaTodo && (
+      {tienePermiso("alimento.envios") && (
         <a
           href="#"
           className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
@@ -96,7 +97,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
 
       {/* Reproductores (postura + incubación) — sección hermana de Granja y Frigorífico.
           El rol `reproductoras` es el operativo del módulo: solo ve esta sección. */}
-      {(mandaTodo || rolUsuario === "reproductoras") && (
+      {tienePermiso("repro.ingreso-plantel", "repro.galpones", "repro.datos-semanales", "alimento.silos", "repro.recoleccion", "repro.remitos", "repro.recepcion-huevos", "repro.incubadora", "repro.plan", "repro.ordenes-carga", "repro.stock-huevos") && (
       <div className="nav-section mb-2">
         <a
           href="#"
@@ -112,6 +113,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
         {seccionAbierta === "reproductores" && (
           <div className="ps-4 mt-2">
             {/* 1 — Ingreso de Plantel */}
+            {tienePermiso("repro.ingreso-plantel") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/galpones/nuevo") ? "text-white" : "text-white-50"}`}
@@ -120,7 +122,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-plus-circle"></i>
               <span>Ingreso de Plantel</span>
             </a>
+            )}
             {/* 2 — Galpones */}
+            {tienePermiso("repro.galpones") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${location.pathname === "/reproductores/galpones" ? "text-white" : "text-white-50"}`}
@@ -129,7 +133,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-list-ul"></i>
               <span>Galpones</span>
             </a>
+            )}
             {/* 3 — Datos Semanales (mortandad y peso por sexo) */}
+            {tienePermiso("repro.datos-semanales") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/datos-semanales") ? "text-white" : "text-white-50"}`}
@@ -138,11 +144,13 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-pencil-square"></i>
               <span>Datos Semanales</span>
             </a>
+            )}
             {/* 3b — Silos (2026-09-30, antes en Envío de alimento): el stock de
                 alimento de los galpones, la RECEPCIÓN de los envíos (se pesa el
                 camión acá) y el ajuste por recuento. Va al lado de Datos
                 Semanales, que es donde se carga el consumo que lo descuenta.
                 La ruta sigue en /alimento/silos. */}
+            {tienePermiso("alimento.silos") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/alimento/silos") ? "text-white" : "text-white-50"}`}
@@ -151,7 +159,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-database"></i>
               <span>Silos</span>
             </a>
+            )}
             {/* 4 — Recolección de Huevos */}
+            {tienePermiso("repro.recoleccion") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/recoleccion") ? "text-white" : "text-white-50"}`}
@@ -160,7 +170,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-basket"></i>
               <span>Recolección de Huevos</span>
             </a>
+            )}
             {/* 5 — Remitos de huevos: granja → Trigotuc */}
+            {tienePermiso("repro.remitos") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/remitos") ? "text-white" : "text-white-50"}`}
@@ -169,9 +181,11 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-truck"></i>
               <span>Remitos de Huevos</span>
             </a>
+            )}
             {/* 6 — Recepción de huevos (API y consumo, 2026-10-04): la puerta de entrada del huevo a
                 Trigotuc. Va entre el remito (lo manda la granja) y la
                 incubadora (lo usa), que es justo lo que pasa en la realidad. */}
+            {tienePermiso("repro.recepcion-huevos") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/recepcion-huevos") ? "text-white" : "text-white-50"}`}
@@ -180,7 +194,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-box-arrow-in-down"></i>
               <span>Recepción de huevos</span>
             </a>
+            )}
             {/* 7 — Incubadora */}
+            {tienePermiso("repro.incubadora") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/incubadora") ? "text-white" : "text-white-50"}`}
@@ -189,10 +205,12 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-thermometer-half"></i>
               <span>Incubadora</span>
             </a>
+            )}
             {/* 7 — Plan de Pollitos: lo que va a nacer contra lo vendido y lo
                 que va a engorde. Absorbió a Asignaciones (2026-09-20): era la
                 misma lista de reservas, pero suelta y sin la foto de lo que
                 viene, así que no se podía decidir con ella. */}
+            {tienePermiso("repro.plan") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/plan") ? "text-white" : "text-white-50"}`}
@@ -201,7 +219,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-calendar-range"></i>
               <span>Plan de Pollitos</span>
             </a>
+            )}
             {/* 8 — Órdenes de carga: la salida de los pollitos nacidos hacia el cliente */}
+            {tienePermiso("repro.ordenes-carga") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/ordenes-carga") ? "text-white" : "text-white-50"}`}
@@ -210,7 +230,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-truck"></i>
               <span>Órdenes de Carga (venta)</span>
             </a>
+            )}
             {/* 9 — Stock de huevos de descarte + salidas sin cliente */}
+            {tienePermiso("repro.stock-huevos") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/stock-huevos") ? "text-white" : "text-white-50"}`}
@@ -219,6 +241,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-egg"></i>
               <span>Stock de Huevos</span>
             </a>
+            )}
             {/* 8 y 9 — Venta de Huevos y Venta de Pollitos: ocultas por ahora,
                 el cliente todavía no las va a usar. Las páginas siguen existiendo.
             <a
@@ -244,7 +267,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
       )}
 
       {/* Granja (crianza) */}
-      {(mandaTodo || rolUsuario === "administracion_granja" || rolUsuario === "granja") && (
+      {tienePermiso("granja.ingreso-pollitos", "granja.galpones", "granja.movimientos", "granja.datos-semanales", "granja.silos", "granja.ordenes-carga", "granja.recepcion-ordenes") && (
       <div className="nav-section mb-2">
         <a
           href="#"
@@ -260,6 +283,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
         {seccionAbierta === "granja" && (
           <div className="ps-4 mt-2">
             {/* 1 — Ingreso de pollitos */}
+            {tienePermiso("granja.ingreso-pollitos") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/galpones/nuevo") ? "text-white" : "text-white-50"}`}
@@ -268,7 +292,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-plus-circle"></i>
               <span>Ingreso de pollitos</span>
             </a>
+            )}
             {/* 2 — Galpones */}
+            {tienePermiso("granja.galpones") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/galpones") ? "text-white" : "text-white-50"}`}
@@ -277,8 +303,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-list-ul"></i>
               <span>Galpones</span>
             </a>
+            )}
             {/* 2b — Movimientos por Galpón (solo superadmin) */}
-            {mandaTodo && (
+            {tienePermiso("granja.movimientos") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/movimientos") ? "text-white" : "text-white-50"}`}
@@ -289,7 +316,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 3 — Datos Semanales */}
-            {(mandaTodo || rolUsuario === "granja") && (
+            {tienePermiso("granja.datos-semanales") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/cargar-datos") ? "text-white" : "text-white-50"}`}
@@ -301,7 +328,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
             )}
             {/* 3b — Silos de la Granja (2026-11-21): Cañete y Los Pinos reciben acá el
                 granel de la Planta de alimento. En desarrollo: solo superadmin. */}
-            {rolUsuario === "superadmin" && (
+            {esSuperadmin() && ( /* en desarrollo: solo superadmin, aunque el rol tenga el permiso */
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/silos") ? "text-white" : "text-white-50"}`}
@@ -312,7 +339,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 4 — Órdenes de Carga */}
-            {(mandaTodo || rolUsuario === "administracion_granja") && (
+            {tienePermiso("granja.ordenes-carga") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/ordenes-carga") ? "text-white" : "text-white-50"}`}
@@ -326,6 +353,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 5 — Recepción de Órdenes */}
+            {tienePermiso("granja.recepcion-ordenes") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/recepcion-ordenes") ? "text-white" : "text-white-50"}`}
@@ -334,13 +362,14 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-box-arrow-in-down align-self-start mt-1"></i>
               <span>Recepción de Órdenes</span>
             </a>
+            )}
           </div>
         )}
       </div>
       )}
 
       {/* Frigorifico */}
-      {rolUsuario !== "granja" && rolUsuario !== "chofer" && rolUsuario !== "reproductoras" && (
+      {tienePermiso("frigo.pedidos-granja", "frigo.faena", "frigo.stock", "frigo.ordenes-carga", "frigo.recepcion-ordenes", "frigo.envio-camara", "frigo.recepcion-camara", "frigo.stock-empaque") && (
       <div className="nav-section mb-2">
         <a
           href="#"
@@ -362,7 +391,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
         {seccionAbierta === "frigorifico" && (
           <div className="ps-4 mt-2">
             {/* 1 — Pedidos a Granja */}
-            {(mandaTodo || rolUsuario === "frigorifico") && (
+            {tienePermiso("frigo.pedidos-granja") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -375,7 +404,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 2 — Faenar */}
-            {(mandaTodo || rolUsuario === "frigorifico") && (
+            {tienePermiso("frigo.faena") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -388,6 +417,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 3 — Stock */}
+            {tienePermiso("frigo.stock") && (
             <a
               href="#"
               className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -400,8 +430,9 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <i className="bi bi-bar-chart"></i>
               <span>Stock</span>
             </a>
+            )}
             {/* 4 — Órdenes de Carga - Venta (administración emite) */}
-            {(mandaTodo || rolUsuario === "administracion_frigorifico") && (
+            {tienePermiso("frigo.ordenes-carga") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -417,7 +448,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 5 — Recepción de Órdenes (frigorifico confirma) */}
-            {(mandaTodo || rolUsuario === "frigorifico" || rolUsuario === "administracion_frigorifico") && (
+            {tienePermiso("frigo.recepcion-ordenes") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -430,7 +461,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 6 — Envío Cámara */}
-            {(mandaTodo || rolUsuario === "administracion_frigorifico") && (
+            {tienePermiso("frigo.envio-camara") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -443,7 +474,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 6c — Recepción de Cámara (granja recibe envíos a Trigotuc) */}
-            {(mandaTodo || rolUsuario === "administracion_granja") && (
+            {tienePermiso("frigo.recepcion-camara") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -456,7 +487,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 7 — Stock Empaque */}
-            {(mandaTodo || rolUsuario === "administracion_frigorifico") && (
+            {tienePermiso("frigo.stock-empaque") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${

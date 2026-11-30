@@ -47,6 +47,7 @@ const AlimentoSilosPage = lazyConRecarga(() => import("./pages/AlimentoSilosPage
 const PlanPollitosPage = lazyConRecarga(() => import("./pages/PlanPollitosPage"));
 const StockHuevosPage = lazyConRecarga(() => import("./pages/StockHuevosPage"));
 const InicioPage = lazyConRecarga(() => import("./pages/InicioPage"));
+const SinPermisosPage = lazyConRecarga(() => import("./pages/SinPermisosPage"));
 const ForratucInicioPage = lazyConRecarga(() => import("./pages/forratuc/ForratucInicioPage"));
 const ForratucPresupuestosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucPresupuestosPage"));
 const ForratucCuentasCorrientesPage = lazyConRecarga(() => import("./pages/forratuc/ForratucCuentasCorrientesPage"));
@@ -79,6 +80,7 @@ function App() {
 
         {/* Tarjetas de ingreso: elegir empresa del grupo (2026-10-16). */}
         <Route path="/inicio" element={<ProtectedRoute><InicioPage /></ProtectedRoute>} />
+        <Route path="/sin-permisos" element={<ProtectedRoute><SinPermisosPage /></ProtectedRoute>} />
 
         {/* Forratuc — local de venta al público. En desarrollo: solo superadmin.
             El mostrador es de Forratuc; la ruta vieja /frigorifico/salida-mostrador

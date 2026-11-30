@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { tienePermiso } from "../utils/permisos";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
@@ -252,8 +253,7 @@ const EditarLoteModal = ({ lote, onClose, onGuardado }) => {
 const LoteCreatePage = () => {
   const navigate = useNavigate();
 
-  const rolUsuario    = localStorage.getItem("rolUsuario");
-  const puedeCrear    = (rolUsuario === "superadmin" || rolUsuario === "admin") || rolUsuario === "frigorifico";
+  const puedeCrear    = tienePermiso("frigo.faena"); // permisos (30/11)
 
   const [lotes, setLotes]               = useState([]);
   const [loading, setLoading]           = useState(true);

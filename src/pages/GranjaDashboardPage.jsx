@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { tienePermiso } from "../utils/permisos";
 import * as XLSX from "xlsx";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
@@ -237,9 +238,10 @@ const armarCuentaCorriente = (movimientos, saldoActualCajones, saldoActualCajas)
 
 const GranjaDashboardPage = () => {
   const navigate = useNavigate();
-  const rolUsuario = localStorage.getItem("rolUsuario");
-  const mandaTodo = (rolUsuario === "superadmin" || rolUsuario === "admin");
-  const puedeGestionar = (rolUsuario === "superadmin" || rolUsuario === "admin") || rolUsuario === "frigorifico";
+  // Permisos (30/11): el historial y trozar / reservar / render son acciones de Stock.
+  const mandaTodo = tienePermiso("frigo.stock.historial");
+  const puedeGestionar = tienePermiso("frigo.stock.trozar");
+  const puedeFaenar = tienePermiso("frigo.faena");
 
   const [resumen, setResumen] = useState({
     totalPollosVivos: 0,
@@ -581,7 +583,7 @@ const totalCañeteKg          = (resumen.stockCañete || []).reduce((a, c) => a 
           Frigorífico — Stock
         </h1>
         <div className="d-flex flex-wrap gap-2">
-          {puedeGestionar && (
+          {puedeFaenar && (
               <button
                 className="btn btn-success btn-sm"
                 onClick={() => navigate("/frigorifico/lotes/nuevo")}
@@ -590,7 +592,7 @@ const totalCañeteKg          = (resumen.stockCañete || []).reduce((a, c) => a 
                 Nuevo Lote
               </button>
             )}
-          {(mandaTodo || rolUsuario === "granja") && (
+          {tienePermiso("frigo.envio-camara") && (
             <button
               className="btn btn-outline-secondary btn-sm"
               onClick={() => navigate("/frigorifico/envios")}

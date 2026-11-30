@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { tienePermiso } from "../utils/permisos";
 import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
 import {
@@ -648,8 +649,8 @@ const EditarPedidoModal = ({ orden, onClose, onGuardado }) => {
 
 // ── Página principal ────────────────────────────────────────────────────────
 const PedidosGranjaPage = () => {
-  const rolUsuario = localStorage.getItem("rolUsuario");
-  const esAdmin    = (rolUsuario === "superadmin" || rolUsuario === "admin");
+  // Permisos (30/11): borrar un pedido lo deja el back a Órdenes de Carga de la granja.
+  const esAdmin    = tienePermiso("granja.ordenes-carga");
 
   const [lotes, setLotes]               = useState([]);
   const [pedidos, setPedidos]           = useState([]);

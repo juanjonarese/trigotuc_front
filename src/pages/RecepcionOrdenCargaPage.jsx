@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { tienePermiso } from "../utils/permisos";
 import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
 import { obtenerOrdenesCarga, enviarOrdenCarga, entregarOrdenCarga, liberarOrdenCarga, revertirOrdenCarga } from "../services/api";
@@ -406,7 +407,6 @@ const ConfirmarModal = ({ orden, onClose, onConfirmada, esAdmin = false }) => {
 };
 
 const RecepcionOrdenCargaPage = () => {
-  const rolUsuario = localStorage.getItem("rolUsuario");
 
   const [ordenes, setOrdenes]           = useState([]);
   const [loading, setLoading]           = useState(true);
@@ -414,8 +414,9 @@ const RecepcionOrdenCargaPage = () => {
   const [filtroEstado, setFiltroEstado] = useState("pendiente");
   const [ordenModal, setOrdenModal]     = useState(null);
 
-  const esAdmin = ["superadmin", "admin", "administracion_granja"].includes(rolUsuario);
-  const mandaTodo = (rolUsuario === "superadmin" || rolUsuario === "admin");
+  // Permisos (30/11): liberar sin código y revertir son acciones aparte.
+  const esAdmin = tienePermiso("granja.recepcion-ordenes.liberar");
+  const mandaTodo = tienePermiso("granja.recepcion-ordenes.revertir");
 
   const abrirModal = (orden) => {
     setOrdenModal(orden);

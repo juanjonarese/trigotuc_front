@@ -1,24 +1,24 @@
 import React from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import "../css/Login.css";
-import { inicioEmpresa, obtenerEmpresasUsuario, colorEmpresa } from "../utils/empresas";
+import { obtenerEmpresasUsuario, colorEmpresa } from "../utils/empresas";
+import { entradaEmpresa } from "../utils/permisos";
 
 // Selección de empresa (2026-10-16): el usuario con más de una empresa del
 // grupo elige acá en cuál entra. Con una sola no tiene sentido: va directo.
 // Misma línea que el login: fondo oscuro, panel blanco, rótulos sobrios.
 const InicioPage = () => {
   const navigate = useNavigate();
-  const rolUsuario = localStorage.getItem("rolUsuario");
   const nombre = localStorage.getItem("nombreUsuario");
   const empresas = obtenerEmpresasUsuario();
 
   if (empresas.length <= 1) {
-    return <Navigate to={inicioEmpresa(empresas[0]?.clave, rolUsuario)} replace />;
+    return <Navigate to={entradaEmpresa(empresas[0]?.clave)} replace />;
   }
 
   const entrar = (clave) => {
     localStorage.setItem("empresaActual", clave);
-    navigate(inicioEmpresa(clave, rolUsuario));
+    navigate(entradaEmpresa(clave));
   };
 
   const salir = () => {

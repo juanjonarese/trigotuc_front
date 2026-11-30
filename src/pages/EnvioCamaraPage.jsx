@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { tienePermiso } from "../utils/permisos";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
@@ -31,14 +32,14 @@ const FORM_INICIAL = {
 
 const EnvioCamaraPage = () => {
   const navigate = useNavigate();
-  const rolUsuario   = localStorage.getItem("rolUsuario");
-  const mandaTodo = (rolUsuario === "superadmin" || rolUsuario === "admin");
+  // Permisos (30/11): corregir o borrar uno ya recibido es una acción aparte.
+  const mandaTodo = tienePermiso("frigo.envio-camara.corregir-recibido");
   // Administración puede dar de baja un envío cargado por error, pero solo mientras
   // esté pendiente de recepción. Los ya recibidos quedan para superadmin (el backend
   // aplica el mismo límite).
   const puedeEliminar = (e) =>
     mandaTodo ||
-    (rolUsuario === "administracion_frigorifico" && e.estado === "pendiente");
+    (tienePermiso("frigo.envio-camara") && e.estado === "pendiente");
   // Mismo criterio que eliminar: corregir un envío ya recibido puede tocar stock
   // que ya se vendió, así que queda para superadmin (el backend aplica el corte).
   const puedeEditar = puedeEliminar;

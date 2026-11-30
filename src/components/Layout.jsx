@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import "../css/DashboardPage.css";
 import usePushNotification from "../hooks/usePushNotification";
 import AsistenteFlotante from "./AsistenteFlotante";
 import BannerPrueba from "./BannerPrueba";
-import { empresaActual as calcularEmpresaActual, inicioEmpresa, obtenerEmpresasUsuario, colorEmpresa, nombreEmpresa } from "../utils/empresas";
+import { empresaActual as calcularEmpresaActual, obtenerEmpresasUsuario, colorEmpresa, nombreEmpresa } from "../utils/empresas";
+import { entradaEmpresa, refrescarPermisos, tienePermiso, EVENTO_PERMISOS } from "../utils/permisos";
 import MenuAvicola from "./MenuAvicola";
 import MenuForratuc from "./forratuc/MenuForratuc";
 
@@ -66,6 +67,17 @@ const Layout = ({ children }) => {
   // backend corta el alta de usuarios y el reset de Reproductoras.
   const mandaTodo = rolUsuario === "superadmin" || rolUsuario === "admin";
 
+  // Permisos por usuario (2026-11-30): el menú sale de los tildes del usuario.
+  // Se releen al entrar a cada pantalla (no más de una vez por minuto): un
+  // cambio del superadmin vale sin volver a iniciar sesión.
+  const [, setVersionPermisos] = useState(0);
+  useEffect(() => {
+    const alCambiar = () => setVersionPermisos((v) => v + 1);
+    window.addEventListener(EVENTO_PERMISOS, alCambiar);
+    refrescarPermisos();
+    return () => window.removeEventListener(EVENTO_PERMISOS, alCambiar);
+  }, []);
+
   // Multiempresa (2026-10-16): el menú es el de la empresa en la que estás.
   // Altas y Actividad son del grupo y salen en todas.
   const empresas = obtenerEmpresasUsuario();
@@ -81,7 +93,7 @@ const Layout = ({ children }) => {
   const irAEmpresa = (clave) => {
     setSelectorAbierto(false);
     try { localStorage.setItem("empresaActual", clave); } catch { /* sin storage */ }
-    navigate(inicioEmpresa(clave, rolUsuario));
+    navigate(entradaEmpresa(clave));
   };
 
   // Auto-expand: al cambiar de ruta se abre la sección que le corresponde
@@ -171,10 +183,10 @@ const Layout = ({ children }) => {
           {/* Multiempresa: cada empresa tiene su menú (MENUS, arriba). Los
               ítems del grupo van adentro, donde cada menú los ubica. */}
           <Menu
-            ctx={{ navigate, location, isActive, rolUsuario, mandaTodo, empresas, seccionAbierta, toggleSeccion }}
+            ctx={{ navigate, location, isActive, rolUsuario, mandaTodo, empresas, seccionAbierta, toggleSeccion, tienePermiso }}
             grupo={
               <>
-                {(mandaTodo || rolUsuario === "administracion_frigorifico" || rolUsuario === "administracion_granja") && (
+                {(tienePermiso("altas.clientes", "altas.camiones") || rolUsuario === "superadmin") && (
                 <div className="nav-section mb-2">
                   <a
                     href="#"
@@ -196,6 +208,7 @@ const Layout = ({ children }) => {
                   {/* Submenu de Altas */}
                   {seccionAbierta === "altas" && (
                     <div className="ps-4 mt-2">
+                      {tienePermiso("altas.clientes") && (
                       <a
                         href="#"
                         className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
@@ -209,6 +222,7 @@ const Layout = ({ children }) => {
                         <i className="bi bi-person-badge"></i>
                         <span>Clientes</span>
                       </a>
+                      )}
                       {/* Usuarios es el ÚNICO ítem que el `admin` no ve: quién entra
                           al sistema y con qué rol lo decide solo el superadmin. El
                           backend lo corta igual (esSuperAdmin en /usuarios). */}
@@ -227,6 +241,7 @@ const Layout = ({ children }) => {
                           <span>Usuarios</span>
                         </a>
                       )}
+                      {tienePermiso("altas.camiones") && (
                       <a
                         href="#"
                         className={`nav-link d-flex align-items-center gap-2 rounded ${
@@ -240,6 +255,7 @@ const Layout = ({ children }) => {
                         <i className="bi bi-truck"></i>
                         <span>Camiones</span>
                       </a>
+                      )}
                     </div>
                   )}
                 </div>

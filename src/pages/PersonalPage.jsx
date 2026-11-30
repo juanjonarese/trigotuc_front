@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { obtenerUsuarios, crearUsuario, actualizarUsuario, eliminarUsuario, estadoPush, testPush, obtenerEmpresas } from "../services/api";
+import { obtenerUsuarios, crearUsuario, actualizarUsuario, eliminarUsuario, estadoPush, testPush, obtenerEmpresas, obtenerCatalogoPermisos } from "../services/api";
+import TablaPermisos from "../components/TablaPermisos";
 import Layout from "../components/Layout";
 import Pagination from "../components/Pagination";
 import Swal from "sweetalert2";
@@ -29,6 +30,8 @@ const PersonalPage = () => {
   // Empresas del grupo (2026-10-16). Desde el 2026-10-26 se tildan en CUALQUIER
   // usuario, del rol que sea, menos el superadmin (que ve todas).
   const [catalogoEmpresas, setCatalogoEmpresas] = useState([]);
+  // Permisos por usuario (2026-11-30): las secciones y lo que trae cada rol.
+  const [catalogoPermisos, setCatalogoPermisos] = useState(null);
   const [confirmarContrasenia, setConfirmarContrasenia] = useState("");
   const [showPass, setShowPass]         = useState(false);
   const [showConfirm, setShowConfirm]   = useState(false);
@@ -48,6 +51,9 @@ const PersonalPage = () => {
     obtenerEmpresas()
       .then((data) => setCatalogoEmpresas(data.empresas || []))
       .catch(() => setCatalogoEmpresas([]));
+    obtenerCatalogoPermisos()
+      .then(setCatalogoPermisos)
+      .catch(() => setCatalogoPermisos(null));
   }, [rolUsuario, navigate]);
 
   // Un usuario sin lista (anterior al 2026-10-26) entra a la empresa de su rol,
@@ -92,6 +98,8 @@ const PersonalPage = () => {
         contraseniaUsuario: "",
         rolUsuario: usuario.rolUsuario,
         empresas: empresasDe(usuario),
+        // null = los de su rol (nadie los tocó).
+        permisos: Array.isArray(usuario.permisos) ? usuario.permisos : null,
       });
     } else {
       setEditingUsuario(null);
@@ -104,6 +112,7 @@ const PersonalPage = () => {
         // alta rebotaba si no lo tocabas.
         rolUsuario: "administracion_frigorifico",
         empresas: ["avicola"],
+        permisos: null,
       });
     }
     setConfirmarContrasenia("");
@@ -122,6 +131,7 @@ const PersonalPage = () => {
       contraseniaUsuario: "",
       rolUsuario: "administracion_frigorifico",
       empresas: ["avicola"],
+      permisos: null,
     });
     setConfirmarContrasenia("");
     setShowPass(false);
@@ -134,6 +144,8 @@ const PersonalPage = () => {
       [e.target.name]: e.target.value,
       // Producción es de Forratuc (2026-11-19): al elegirlo, se tilda Forratuc.
       ...(e.target.name === "rolUsuario" && e.target.value === "produccion" ? { empresas: ["forratuc"] } : {}),
+      // Al cambiar el rol se cargan los tildes del rol nuevo (decisión del usuario, 30/11).
+      ...(e.target.name === "rolUsuario" ? { permisos: null } : {}),
     });
   };
 
@@ -182,6 +194,12 @@ const PersonalPage = () => {
       // El superadmin no lleva empresas: ve todas.
       const base = { ...formData };
       if (!llevaEmpresas) delete base.empresas;
+      // Permisos: si quedaron iguales a los del rol, se guarda null (sigue al rol).
+      const delRol = catalogoPermisos?.porRol?.[formData.rolUsuario] || [];
+      const p = formData.permisos;
+      const igualAlRol = !p || (p.length === delRol.length && delRol.every((c) => p.includes(c)));
+      if (!llevaEmpresas || formData.rolUsuario === "chofer" || !catalogoPermisos) delete base.permisos;
+      else base.permisos = igualAlRol ? null : p;
       if (editingUsuario) {
         // Al editar, solo enviar contraseña si se ingresó una nueva
         const dataToSend = { ...base };
@@ -375,6 +393,7 @@ const PersonalPage = () => {
                           {usuario.rolUsuario !== "superadmin" && (
                             <div className="small text-muted mt-1">
                               {empresasDe(usuario).map(nombreEmpresa).join(" · ")}
+{Array.isArray(usuario.permisos) && <span className="badge bg-warning text-dark ms-1">accesos a medida</span>}
                             </div>
                           )}
                         </div>
@@ -415,6 +434,7 @@ const PersonalPage = () => {
                               {usuario.rolUsuario !== "superadmin" && (
                                 <div className="small text-muted mt-1">
                                   {empresasDe(usuario).map(nombreEmpresa).join(" · ")}
+{Array.isArray(usuario.permisos) && <span className="badge bg-warning text-dark ms-1">accesos a medida</span>}
                                 </div>
                               )}
                             </td>
@@ -716,10 +736,24 @@ const PersonalPage = () => {
                           </div>
                           <div className="form-text">
                             Tildar una empresa le da la entrada; lo que puede hacer adentro
-                            lo sigue diciendo el rol. Las empresas en desarrollo quedan
+                            lo dicen los accesos de abajo. Las empresas en desarrollo quedan
                             tildadas pero no las ve hasta que se liberen; por ahora solo las
                             ve el superadmin.
                           </div>
+                        </div>
+                      )}
+
+                      {/* Permisos por usuario (2026-11-30): qué pantallas y acciones tiene. */}
+                      {formData.rolUsuario !== "superadmin" && formData.rolUsuario !== "chofer" && catalogoPermisos && (
+                        <div className="mb-3">
+                          <label className="form-label">Accesos</label>
+                          <TablaPermisos
+                            catalogo={catalogoPermisos}
+                            rol={formData.rolUsuario}
+                            empresas={formData.empresas}
+                            valor={formData.permisos ?? catalogoPermisos.porRol?.[formData.rolUsuario] ?? []}
+                            onChange={(permisos) => setFormData((f) => ({ ...f, permisos }))}
+                          />
                         </div>
                       )}
                     </div>

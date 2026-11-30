@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { tienePermiso } from "../../utils/permisos";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import Layout from "../../components/Layout";
@@ -313,7 +314,7 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
               Cerrar caja
             </button>
           )}
-          {!abierta && esSuper && (
+          {!abierta && localStorage.getItem("rolUsuario") === "superadmin" && (
             <button className="btn btn-outline-secondary btn-sm" onClick={reabrir}>
               <i className="bi bi-unlock me-1"></i>Reabrir
             </button>
@@ -476,7 +477,9 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
 // ── La página ──────────────────────────────────────────────────────────────
 const ForratucCajaPage = () => {
   const navigate = useNavigate();
-  const esSuper = localStorage.getItem("rolUsuario") === "superadmin";
+  // Permisos (30/11): ver y manejar las cajas de todos. Reabrir sigue siendo
+  // solo del superadmin (el back lo corta).
+  const esSuper = tienePermiso("forratuc.caja.todas");
   const [mia, setMia] = useState(null);
   const [vista, setVista] = useState(null); // null = mi caja; si no, la caja de la lista que se está mirando
   const [cajas, setCajas] = useState([]);

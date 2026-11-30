@@ -64,6 +64,13 @@ export const eliminarUsuario = async (id) => {
 // ============= EMPRESAS DEL GRUPO =============
 
 // Catálogo completo, para tildar empresas en Usuarios y Clientes (solo superadmin).
+// Permisos por usuario (2026-11-30): las secciones y los tildes de cada rol, para
+// la tabla de Usuarios (solo superadmin).
+export const obtenerCatalogoPermisos = async () => {
+  const response = await fetch(`${API_URL}/usuarios/permisos/catalogo`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
 export const obtenerEmpresas = async () => {
   const response = await fetch(`${API_URL}/empresas`, { headers: getAuthHeaders() });
   return handleResponse(response);
