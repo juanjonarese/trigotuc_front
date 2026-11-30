@@ -4,6 +4,8 @@ import Layout from "../../components/Layout";
 import IngresoMercaderiaModal from "../../components/forratuc/IngresoMercaderiaModal";
 import PedidosProduccion from "../../components/forratuc/PedidosProduccion";
 import PlanillasProduccion from "../../components/forratuc/PlanillasProduccion";
+import OrdenesCarga from "../../components/forratuc/OrdenesCarga";
+import { tienePermiso } from "../../utils/permisos";
 import { Cuadro, TarjetaLugar, CuadrosDeposito } from "../../components/forratuc/StockPiezas";
 import { fmt } from "../../utils/forratuc/formatoStock";
 import { grupoDeposito } from "../../utils/forratuc/conteoStock";
@@ -204,8 +206,9 @@ const ForratucProduccionPage = () => {
         {/* ══════════ PEDIDOS DE FORRATUC (20/11) ══════════ */}
         {solapa === "pedidos" && <PedidosProduccion lado="produccion" />}
 
-        {/* ══════════ 2. ÓRDENES DE CARGA (en construcción) ══════════ */}
-        {solapa === "ordenes" && (
+        {/* ══════════ 2. ÓRDENES DE CARGA (30/11, en desarrollo: solo quien tiene el permiso de cargar) ══════════ */}
+        {solapa === "ordenes" && tienePermiso("forratuc.ordenes-carga.cargar") && <OrdenesCarga lado="produccion" />}
+        {solapa === "ordenes" && !tienePermiso("forratuc.ordenes-carga.cargar") && (
           <EnConstruccion icono="bi-truck" titulo="Órdenes de carga">
             Acá van a llegar las <strong>órdenes de carga que salen de los presupuestos</strong>: qué hay que
             preparar y cargar, para quién y cuándo. Producción las ve, las prepara y las marca como cargadas.

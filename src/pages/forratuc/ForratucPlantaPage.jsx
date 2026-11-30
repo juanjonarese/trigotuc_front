@@ -13,6 +13,7 @@ import {
   anularRemitoMateriaPrima,
   obtenerFormulas,
   guardarFormula,
+  obtenerCodigoPropuestoBolsa,
   guardarAlimentoBalanceado,
   obtenerOrdenesElaboracion,
   crearOrdenElaboracion,
@@ -638,23 +639,49 @@ const ForratucPlantaPage = () => {
                       <div className="small fw-semibold mb-2">
                         <i className="bi bi-bag me-1"></i>La bolsa a la venta (no tiene ninguna todavía)
                       </div>
+                      {/* 30/11 (pedido del usuario): primero la categoría, que da la serie
+                          del código; el código se propone solo; los kg, de la lista. */}
                       <div className="row g-2">
-                        <div className="col-4">
-                          <label className="form-label small mb-1">Código</label>
-                          <input className="form-control form-control-sm" value={modal.bolsa.codigo} required maxLength={20}
-                            onChange={(e) => setBolsa({ codigo: e.target.value })} />
+                        <div className="col-5">
+                          <label className="form-label small mb-1">1. Categoría</label>
+                          <select className="form-select form-select-sm" value={modal.bolsa.categoria} required
+                            onChange={async (e) => {
+                              const categoria = e.target.value;
+                              setBolsa({ categoria, codigo: "" });
+                              if (!categoria) return;
+                              try {
+                                const { codigo } = await obtenerCodigoPropuestoBolsa(categoria);
+                                setModal((m) => (m?.tipo === "formula" && m.bolsa.categoria === categoria ? { ...m, bolsa: { ...m.bolsa, codigo } } : m));
+                              } catch { /* sin propuesta: lo escribe */ }
+                            }}>
+                            <option value="">— Elegí —</option>
+                            {(constantes?.categoriasAlimento || []).map((c) => (
+                              <option key={c.key} value={c.key}>{c.etiqueta} ({c.serie}xx)</option>
+                            ))}
+                          </select>
                         </div>
                         <div className="col-4">
-                          <label className="form-label small mb-1">Kg de la bolsa</label>
-                          <input type="number" min="0.01" step="0.01" className="form-control form-control-sm" value={modal.bolsa.kgBolsa} required
-                            onChange={(e) => setBolsa({ kgBolsa: e.target.value })} />
+                          <label className="form-label small mb-1">2. Código</label>
+                          {(() => {
+                            const serie = (constantes?.categoriasAlimento || []).find((c) => c.key === modal.bolsa.categoria)?.serie;
+                            const c = modal.bolsa.codigo;
+                            const mal = c && (!/^\d{4}$/.test(c) || (serie && !c.startsWith(serie)));
+                            return (
+                              <>
+                                <input className={`form-control form-control-sm ${mal ? "is-invalid" : ""}`} value={c} required
+                                  inputMode="numeric" maxLength={4} disabled={!modal.bolsa.categoria}
+                                  placeholder={modal.bolsa.categoria ? "" : "Primero la categoría"}
+                                  onChange={(e) => setBolsa({ codigo: e.target.value.replace(/\D/g, "") })} />
+                                {mal && <div className="invalid-feedback">4 números de la serie {serie}xx.</div>}
+                              </>
+                            );
+                          })()}
                         </div>
-                        <div className="col-4">
-                          <label className="form-label small mb-1">Categoría</label>
-                          <select className="form-select form-select-sm" value={modal.bolsa.categoria}
-                            onChange={(e) => setBolsa({ categoria: e.target.value })}>
-                            <option value="">— Sin categoría —</option>
-                            {(constantes?.categoriasAlimento || []).map((c) => <option key={c.key} value={c.key}>{c.etiqueta}</option>)}
+                        <div className="col-3">
+                          <label className="form-label small mb-1">3. Kg</label>
+                          <select className="form-select form-select-sm" value={modal.bolsa.kgBolsa} required
+                            onChange={(e) => setBolsa({ kgBolsa: e.target.value })}>
+                            {(constantes?.kgBolsaHabituales || [25, 30, 35, 40]).map((k) => <option key={k} value={String(k)}>{k} kg</option>)}
                           </select>
                         </div>
                       </div>

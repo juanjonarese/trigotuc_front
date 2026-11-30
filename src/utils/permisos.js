@@ -109,6 +109,7 @@ const RUTAS_PERMISO = [
   { ruta: "/forratuc/stock", claves: ["forratuc.stock"] },
   { ruta: "/forratuc/produccion", claves: ["forratuc.produccion"] },
   { ruta: "/forratuc/pedidos-produccion", claves: ["forratuc.pedidos-produccion"] },
+  { ruta: "/forratuc/ordenes-carga", claves: ["forratuc.ordenes-carga"] },
   { ruta: "/forratuc/listas-precios", claves: ["forratuc.listas-precios"] },
   { ruta: "/forratuc/caja", claves: ["forratuc.caja"] },
   { ruta: "/forratuc", claves: ["forratuc.inicio"], exacta: true },

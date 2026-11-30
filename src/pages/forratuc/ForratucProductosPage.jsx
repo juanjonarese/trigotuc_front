@@ -6,6 +6,7 @@ import SelectorRubro from "../../components/forratuc/SelectorRubro";
 import {
   obtenerProductosForratuc,
   obtenerConstantesProductosForratuc,
+  obtenerCodigoPropuestoBolsa,
   guardarProductoForratuc,
   obtenerRubrosForratuc,
 } from "../../services/api";
@@ -151,8 +152,27 @@ const ForratucProductosPage = () => {
     ? `${nombreAlimento(form.alimento)} x ${Number(String(form.kgBolsa).replace(",", ".")).toLocaleString("es-AR")} kg`
     : "";
 
+  // Bolsa nueva (30/11, pedido del usuario): primero la categoría, que da la
+  // serie del código (se propone solo); los kg, de la lista.
+  const bolsaNueva = esBolsa && !form?._id;
+  const serieDe = (k) => categorias.find((c) => c.key === k)?.serie;
+  const elegirCategoriaBolsa = async (categoria) => {
+    set({ categoria, ...(bolsaNueva ? { codigo: "" } : {}) });
+    if (!bolsaNueva || !categoria) return;
+    try {
+      const { codigo } = await obtenerCodigoPropuestoBolsa(categoria);
+      setForm((f) => (f && f.categoria === categoria ? { ...f, codigo } : f));
+    } catch { /* sin propuesta: lo escribe */ }
+  };
+
   const guardar = async (e) => {
     e.preventDefault();
+    if (bolsaNueva) {
+      if (!form.categoria) return Swal.fire("Falta la categoría", "Elegí primero la categoría: el código sale de su serie.", "warning");
+      const serie = serieDe(form.categoria);
+      if (!/^\d{4}$/.test(form.codigo.trim()) || (serie && !form.codigo.trim().startsWith(serie)))
+        return Swal.fire("Código", `El código de la bolsa va de 4 números de la serie ${serie}xx.`, "warning");
+    }
     if (!form.codigo.trim()) return Swal.fire("Falta el código", "Poné el código del producto.", "warning");
     if (esBolsa) {
       if (!form.alimento) return Swal.fire("Falta el alimento", "Elegí el alimento de la bolsa.", "warning");
@@ -291,8 +311,11 @@ const ForratucProductosPage = () => {
                     <div className="row g-3">
                       <div className="col-4">
                         <label className="form-label fw-semibold small mb-1">Código</label>
-                        <input className="form-control" value={form.codigo} maxLength={20} autoFocus
-                          onChange={(e) => set({ codigo: e.target.value })} />
+                        <input className="form-control" value={form.codigo} maxLength={bolsaNueva ? 4 : 20} autoFocus
+                          disabled={bolsaNueva && !form.categoria} placeholder={bolsaNueva && !form.categoria ? "Primero la categoría" : undefined}
+                          inputMode={bolsaNueva ? "numeric" : undefined}
+                          onChange={(e) => set({ codigo: bolsaNueva ? e.target.value.replace(/\D/g, "") : e.target.value })} />
+                        {bolsaNueva && form.categoria && <div className="form-text">Serie {serieDe(form.categoria)}xx</div>}
                       </div>
                       <div className="col-8">
                         <label className="form-label fw-semibold small mb-1">Nombre</label>
@@ -319,15 +342,18 @@ const ForratucProductosPage = () => {
                           </div>
                           <div className="col-4">
                             <label className="form-label fw-semibold small mb-1">Bolsa de (kg)</label>
-                            <input className="form-control" inputMode="decimal" value={form.kgBolsa ?? ""}
-                              onChange={(e) => set({ kgBolsa: e.target.value })} />
+                            <select className="form-select" value={String(form.kgBolsa ?? "")}
+                              onChange={(e) => set({ kgBolsa: e.target.value })}>
+                              <option value="">—</option>
+                              {(constantes?.kgBolsaHabituales || [25, 30, 35, 40]).map((k) => <option key={k} value={String(k)}>{k} kg</option>)}
+                            </select>
                           </div>
                           <div className="col-12">
-                            <label className="form-label fw-semibold small mb-1">Categoría</label>
+                            <label className="form-label fw-semibold small mb-1">Categoría{bolsaNueva && " (primero: da la serie del código)"}</label>
                             <select className="form-select" value={form.categoria || ""}
-                              onChange={(e) => set({ categoria: e.target.value })}>
-                              <option value="">— Sin categoría —</option>
-                              {categorias.map((c) => <option key={c.key} value={c.key}>{c.etiqueta}</option>)}
+                              onChange={(e) => elegirCategoriaBolsa(e.target.value)}>
+                              <option value="">{bolsaNueva ? "— Elegí —" : "— Sin categoría —"}</option>
+                              {categorias.map((c) => <option key={c.key} value={c.key}>{c.etiqueta}{bolsaNueva ? ` (${c.serie}xx)` : ""}</option>)}
                             </select>
                           </div>
                           <div className="col-12 small text-muted">

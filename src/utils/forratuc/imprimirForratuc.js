@@ -430,6 +430,54 @@ export const imprimirPedidoProduccion = (pedido) => {
   imprimirHtml(documento(`Pedido ${pedido.numero || ""}`, duplicado(copiaPedido(pedido, "ORIGINAL"), entra, copiaPedido(pedido, "DUPLICADO"))));
 };
 
+// ── Orden de carga de alimento (2026-11-30) ─────────────────────────────────
+// La de `orden de carga.jpeg` (formulario RE-005): a quién va, quién retira y
+// la patente, los alimentos en kg con su depósito, el estado del equipo, las
+// observaciones y las firmas Autoriza / Carga. Por duplicado.
+const siNo = (v) => (v === true ? "Sí" : v === false ? "No" : "");
+const copiaOrdenCarga = (o, rotulo) => {
+  const cargada = o.estado === "cargada";
+  return `
+  <div class="copia">
+    ${o.estado === "anulada" ? `<div class="sello">ANULADA</div>` : ""}
+    ${encabezado("ORDEN DE CARGA", `RE-005 · Revisión 00 · ${rotulo}`, { numero: o.numero, fecha: o.fecha, registradoPor: o.emitidaPor })}
+    <section class="cliente">
+      <div><strong>Razón social:</strong> ${escapeHtml(o.razonSocial)}${o.cuit ? ` &nbsp;·&nbsp; <strong>CUIT:</strong> ${escapeHtml(o.cuit)}` : ""}</div>
+      ${o.domicilio ? `<div><strong>Domicilio:</strong> ${escapeHtml(o.domicilio)}</div>` : ""}
+      <div><strong>Retira:</strong> ${escapeHtml(o.retira)}${o.cuitRetira ? ` &nbsp;·&nbsp; <strong>CUIT:</strong> ${escapeHtml(o.cuitRetira)}` : ""}
+        ${o.patente ? ` &nbsp;·&nbsp; <strong>Patente:</strong> ${escapeHtml(o.patente)}` : ""}</div>
+      ${o.refPresupuesto ? `<div><strong>Presupuesto:</strong> ${escapeHtml(o.refPresupuesto)}</div>` : ""}
+    </section>
+    <table class="detalle">
+      <thead><tr><th>Producto</th><th class="num">Cantidad</th>${cargada ? `<th class="num">Cargado</th>` : ""}<th>Depósito</th></tr></thead>
+      <tbody>
+        ${(o.lineas || []).map((l) => `<tr><td>ALIMENTO BALANCEADO ${escapeHtml(String(l.nombre).toUpperCase())}</td><td class="num">${fmt(l.kg)} kg</td>${cargada ? `<td class="num">${fmt(l.kgCargados)} kg</td>` : ""}<td>${escapeHtml(l.depositoEtiqueta || DEPOSITOS[l.deposito] || l.deposito)}</td></tr>`).join("")}
+      </tbody>
+    </table>
+    <table class="detalle" style="margin-top:3mm">
+      <thead><tr><th colspan="3" style="text-align:center">Estado del equipo</th></tr></thead>
+      <tbody><tr>
+        <td>Seco: <strong>${siNo(o.equipoSeco)}</strong></td>
+        <td>Limpio: <strong>${siNo(o.equipoLimpio)}</strong></td>
+        <td>Ausencia de olores extraños: <strong>${siNo(o.sinOlores)}</strong></td>
+      </tr></tbody>
+    </table>
+    <div class="obs" style="min-height:10mm"><strong>Observaciones:</strong> ${escapeHtml([o.observaciones, o.observacionesCarga].filter(Boolean).join(" — "))}</div>
+    <footer>
+      <div class="firmas">
+        <div class="firma">Autoriza</div>
+        <div class="firma">Carga</div>
+      </div>
+    </footer>
+  </div>`;
+};
+
+// `orden` = lo que devuelven las rutas /ordenes-carga-forratuc.
+export const imprimirOrdenCarga = (orden) => {
+  const entra = (orden.lineas || []).length <= 6;
+  imprimirHtml(documento(`Orden de carga ${orden.numero || ""}`, duplicado(copiaOrdenCarga(orden, "ORIGINAL"), entra, copiaOrdenCarga(orden, "DUPLICADO"))));
+};
+
 // ── Rendición y cierre de caja (2026-10-29) ─────────────────────────────────
 // La hoja que se rinde con la plata y los tickets (rehecha el 2026-11-02): los
 // tres conteos de billetes (inicio, lo que queda para el día siguiente, lo que

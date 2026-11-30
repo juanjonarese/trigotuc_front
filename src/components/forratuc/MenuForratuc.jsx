@@ -14,6 +14,8 @@ const ITEMS = [
   { ruta: "/forratuc/caja", icono: "bi-cash-stack", texto: "Caja", permiso: "forratuc.caja" },
   // Pedidos a Producción (2026-11-20): pedir, recibir (ahí se mueve el stock). Liberado al admin el 20/11.
   { ruta: "/forratuc/pedidos-produccion", icono: "bi-cart-check", texto: "Pedidos a Producción", permiso: "forratuc.pedidos-produccion" },
+  // Órdenes de carga de alimento (2026-11-30, en desarrollo: solo superadmin).
+  { ruta: "/forratuc/ordenes-carga", icono: "bi-truck", texto: "Órdenes de carga", permiso: "forratuc.ordenes-carga" },
   { ruta: "/forratuc/cuentas-corrientes", icono: "bi-journal-text", texto: "Cuentas corrientes", permiso: "forratuc.cuentas-corrientes" },
   { ruta: "/forratuc/pagos", icono: "bi-cash-coin", texto: "Pagos", permiso: "forratuc.pagos" },
   { ruta: "/forratuc/listas-precios", icono: "bi-tags", texto: "Listas de precios", permiso: "forratuc.listas-precios" },

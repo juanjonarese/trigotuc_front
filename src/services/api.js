@@ -407,6 +407,22 @@ export const enviarPedidoProduccion = (id, data) => pedirPedidos(`/${id}/enviar`
 export const recibirPedidoProduccion = (id, data) => pedirPedidos(`/${id}/recibir`, { method: "PATCH", body: data });
 export const anularPedidoProduccion = (id, data = {}) => pedirPedidos(`/${id}/anular`, { method: "PATCH", body: data });
 
+// ── Órdenes de carga de alimento (2026-11-30, en desarrollo) ──
+const pedirOrdenesCarga = async (ruta = "", { method = "GET", body } = {}) => {
+  const response = await fetch(`${API_URL}/ordenes-carga-forratuc${ruta}`, {
+    method, headers: getAuthHeaders(), ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return handleResponse(response);
+};
+export const obtenerConstantesOrdenCargaAlimento = () => pedirOrdenesCarga("/constantes");
+// filtros: { abiertas: "1" } o { desde, hasta }
+export const listarOrdenesCargaAlimento = (filtros = {}) =>
+  pedirOrdenesCarga(`?${new URLSearchParams(Object.entries(filtros).filter(([, v]) => v))}`);
+export const crearOrdenCargaAlimento = (data) => pedirOrdenesCarga("", { method: "POST", body: data });
+// { lineas: [{ alimento, kgCargados }], equipoSeco, equipoLimpio, sinOlores, observacionesCarga }
+export const cargarOrdenCargaAlimento = (id, data) => pedirOrdenesCarga(`/${id}/cargar`, { method: "PATCH", body: data });
+export const anularOrdenCargaAlimento = (id, motivo) => pedirOrdenesCarga(`/${id}/anular`, { method: "PATCH", body: { motivo } });
+
 export const obtenerDepositoProduccion = async () => {
   const response = await fetch(`${API_URL}/produccion-forratuc/deposito`, { headers: getAuthHeaders() });
   return handleResponse(response);
@@ -462,6 +478,12 @@ export const anularAjusteDepositoForratuc = async (id) => {
 // cargan solos la primera vez que se piden.
 export const obtenerProductosForratuc = async ({ soloActivos = false } = {}) => {
   const response = await fetch(`${API_URL}/productos-forratuc${soloActivos ? "?activos=1" : ""}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+// El código propuesto para una bolsa nueva según la categoría (2026-11-30).
+export const obtenerCodigoPropuestoBolsa = async (categoria) => {
+  const response = await fetch(`${API_URL}/productos-forratuc/codigo-propuesto?categoria=${encodeURIComponent(categoria)}`, { headers: getAuthHeaders() });
   return handleResponse(response);
 };
 
