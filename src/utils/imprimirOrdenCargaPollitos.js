@@ -64,9 +64,9 @@ const copia = (o, etiqueta) => {
   </section>`;
 };
 
-export const imprimirOrdenCargaPollitos = (orden) =>
-  imprimirHtml(`<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><title>Orden de carga ${escapeHtml(orden.numero || "")}</title>
+// La hoja de las dos órdenes (cliente y granja): mismo estilo.
+const hojaA4 = (titulo, cuerpo) => `<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><title>${titulo}</title>
 <style>
   @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -94,4 +94,69 @@ export const imprimirOrdenCargaPollitos = (orden) =>
   .firma .linea { border-top: 1px solid #333; width: 180px; margin: 0 auto 4px; }
   .firma span { font-size: 10px; color: #666; }
 </style></head>
-<body>${copia(orden, "ORIGINAL")}${copia(orden, "DUPLICADO")}</body></html>`);
+<body>${cuerpo}</body></html>`;
+
+export const imprimirOrdenCargaPollitos = (orden) =>
+  imprimirHtml(
+    hojaA4(`Orden de carga ${escapeHtml(orden.numero || "")}`, copia(orden, "ORIGINAL") + copia(orden, "DUPLICADO"))
+  );
+
+/**
+ * Orden de carga de pollitos A GRANJA PROPIA (2026-12-02, pedido de
+ * administración: "no tengo cómo darle una orden a los chicos de incubadora").
+ * Es el envío "a engorde" del Plan de Pollitos (pedido de Ingreso de pollitos,
+ * origen incubación). Mismo papel que la de cliente: A4, ORIGINAL y DUPLICADO.
+ *   envio: { granja (nombre), galpon (texto, ej. "C5"), cantidad, fechaIngreso,
+ *            fechaNacimiento (texto), estado, lineasPollitos[], observaciones }
+ */
+const ESTADOS_ENVIO = { pendiente: "En camino", confirmado: "Recibido", cancelado: "Cancelado" };
+
+const copiaGranja = (e, etiqueta) => {
+  const tandas = (e.lineasPollitos || []).length
+    ? `<tr><td>Tandas de origen</td><td class="der">${e.lineasPollitos
+        .map((l) => `#${escapeHtml(String(l.numeroTanda ?? ""))}${l.numeroLote ? ` · plantel #${escapeHtml(String(l.numeroLote))}` : ""} (${fmt(l.pollitos)})`)
+        .join(" · ")}</td></tr>`
+    : "";
+  return `
+  <section class="copia">
+    <div class="cab">
+      <div>
+        <div class="empresa">TRIGOTUC AVÍCOLA</div>
+        <div class="sub">Orden de carga — Pollitos BB a granja propia</div>
+      </div>
+      <div class="num">
+        <div class="etiqueta">${etiqueta}</div>
+        <div class="n">${escapeHtml(e.granja || "")}</div>
+        <div class="sub">Fecha de ingreso: ${e.fechaIngreso ? formatearFechaLocal(e.fechaIngreso) : "—"}</div>
+        ${e.estado ? `<div class="sub">Estado: ${ESTADOS_ENVIO[e.estado] || escapeHtml(e.estado)}</div>` : ""}
+      </div>
+    </div>
+
+    <h3>Destino</h3>
+    <div class="grilla">
+      <div class="campo"><label>Granja</label><span>${escapeHtml(e.granja || "")}</span></div>
+      <div class="campo"><label>Galpón</label><span>${escapeHtml(String(e.galpon ?? ""))}</span></div>
+    </div>
+
+    <h3>Detalle</h3>
+    <table>
+      <tr><td>Pollitos BB a cargar</td><td class="der fuerte">${fmt(e.cantidad)}</td></tr>
+      ${e.fechaNacimiento ? `<tr><td>Nacimiento</td><td class="der">${escapeHtml(e.fechaNacimiento)}</td></tr>` : ""}
+      ${tandas}
+    </table>
+    ${e.observaciones ? `<div class="obs"><label>Observaciones</label>${escapeHtml(e.observaciones)}</div>` : ""}
+
+    <div class="firmas">
+      <div class="firma"><div class="linea"></div><span>Entregó (incubadora)</span></div>
+      <div class="firma"><div class="linea"></div><span>Recibió (granja)</span></div>
+    </div>
+  </section>`;
+};
+
+export const imprimirOrdenCargaGranja = (envio) =>
+  imprimirHtml(
+    hojaA4(
+      `Orden de carga a granja ${escapeHtml(envio.granja || "")} ${escapeHtml(String(envio.galpon ?? ""))}`,
+      copiaGranja(envio, "ORIGINAL") + copiaGranja(envio, "DUPLICADO")
+    )
+  );

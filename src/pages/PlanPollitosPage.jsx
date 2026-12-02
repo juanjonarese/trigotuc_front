@@ -36,7 +36,21 @@ import {
 } from "../utils/planPollitos";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
-import { imprimirOrdenCargaPollitos } from "../utils/imprimirOrdenCargaPollitos";
+import { imprimirOrdenCargaPollitos, imprimirOrdenCargaGranja } from "../utils/imprimirOrdenCargaPollitos";
+
+// Orden de carga de lo "a engorde" que sale a una granja propia (02/12): la que
+// se le da a la incubadora para cargar.
+const imprimirEnvioGranja = (fila, linea, pedido) =>
+  imprimirOrdenCargaGranja({
+    granja: labelGranja(linea.granja),
+    galpon: `${prefijoGranja(linea.granja)}${pedido.galpon}`,
+    cantidad: pedido.cantidadEnviada,
+    fechaIngreso: pedido.fechaIngreso,
+    fechaNacimiento: fila.claveNacimiento ? textoClave(fila.claveNacimiento) : null,
+    estado: pedido.estado,
+    lineasPollitos: pedido.lineasPollitos,
+    observaciones: pedido.observaciones,
+  });
 
 // Plan de Pollitos — la planilla del cliente hecha almanaque.
 //
@@ -616,6 +630,14 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                                   {l.pedidoGranja.estado === "confirmado" ? "recibido" : "en camino"}
                                   {" · "}
                                   {formatearNumero(l.pedidoGranja.cantidadEnviada)}
+                                  <button
+                                    type="button"
+                                    className="btn btn-link btn-sm p-0 ms-2 align-baseline"
+                                    title="Imprimir la orden de carga a la granja"
+                                    onClick={() => imprimirEnvioGranja(fila, l, l.pedidoGranja)}
+                                  >
+                                    <i className="bi bi-printer"></i>
+                                  </button>
                                 </span>
                               ) : esGranja ? (
                                 <span className="badge bg-success-subtle text-success-emphasis">
@@ -1307,16 +1329,18 @@ const PlanPollitosPage = () => {
     });
     if (!isConfirmed) return;
     try {
-      await enviarReservaAGranja(linea._id, value);
+      const pedido = await enviarReservaAGranja(linea._id, value);
       await cargar({ silencioso: true });
-      Swal.fire({
+      const imprimir = await Swal.fire({
         icon: "success",
         title: "Enviado a la granja",
         html: `${formatearNumero(value.cantidad)} pollitos al galpón ${escapeHtml(prefijoGranja(linea.granja))}${value.galpon}.<br/>` +
           `<span class="text-muted">La granja lo confirma en Ingreso de pollitos.</span>`,
-        timer: 3000,
-        showConfirmButton: false,
+        showCancelButton: true,
+        confirmButtonText: '<i class="bi bi-printer me-1"></i>Imprimir orden',
+        cancelButtonText: "Cerrar",
       });
+      if (imprimir.isConfirmed) imprimirEnvioGranja(fila, linea, pedido);
     } catch (err) {
       Swal.fire("No se pudo enviar", err.message || "Error al enviar a la granja.", "error");
     }
