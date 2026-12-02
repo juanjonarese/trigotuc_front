@@ -15,6 +15,7 @@ import { formatearFechaLocal, ajustarFechaParaGuardar, obtenerFechaHoy } from ".
 import { formatearNumero } from "../utils/reproductoresUtils";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
+import { imprimirOrdenCargaPollitos } from "../utils/imprimirOrdenCargaPollitos";
 
 const ITEMS_POR_PAGINA = 15;
 
@@ -111,11 +112,23 @@ const OrdenCargaPollitosPage = () => {
         const orden = await crearOrdenCargaPollitos(payload);
         limpiarFormulario();
         await cargar();
-        Swal.fire({
+        const { isConfirmed } = await Swal.fire({
           icon: "success",
           title: `Orden ${orden.numero} emitida`,
           html: `${formatearNumero(orden.cantidad)} pollitos comprometidos.<br>Código de retiro: <strong class="fs-4">${orden.codigoRetiro}</strong>`,
+          showCancelButton: true,
+          confirmButtonText: '<i class="bi bi-printer me-1"></i>Imprimir',
+          cancelButtonText: "Cerrar",
         });
+        // La emitida puede volver sin el cliente poblado: se lo busca para el papel.
+        if (isConfirmed)
+          imprimirOrdenCargaPollitos({
+            ...orden,
+            cliente:
+              orden.cliente && typeof orden.cliente === "object"
+                ? orden.cliente
+                : clientes.find((c) => c._id === orden.cliente),
+          });
       }
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo guardar la orden.", "error");
@@ -474,6 +487,13 @@ const OrdenCargaPollitosPage = () => {
                               </span>
                             </td>
                             <td className="text-end text-nowrap">
+                              <button
+                                className="btn btn-sm btn-outline-secondary me-1"
+                                onClick={() => imprimirOrdenCargaPollitos(o)}
+                                title="Imprimir"
+                              >
+                                <i className="bi bi-printer"></i>
+                              </button>
                               {o.estado === "pendiente" && (
                                 <>
                                   <button
@@ -543,6 +563,13 @@ const OrdenCargaPollitosPage = () => {
                           )}
                         </div>
                         <div className="d-flex gap-2 mt-3">
+                          <button
+                            className="btn btn-sm btn-outline-secondary"
+                            onClick={() => imprimirOrdenCargaPollitos(o)}
+                            title="Imprimir"
+                          >
+                            <i className="bi bi-printer"></i>
+                          </button>
                           {o.estado === "pendiente" && (
                             <>
                               <button

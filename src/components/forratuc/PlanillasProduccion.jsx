@@ -202,7 +202,7 @@ const PlanillasProduccion = () => {
           {verTerminadas && <div className="row g-3 mt-1">{terminadas.map(Tarjeta)}</div>}
         </div>
       )}
-      {carga && <CargaPlanillaModal orden={carga} insumos={datos?.insumos} saving={saving} onClose={() => setCarga(null)} onGuardar={guardar} />}
+      {carga && <CargaPlanillaModal orden={carga} saving={saving} onClose={() => setCarga(null)} onGuardar={guardar} />}
     </>
   );
 };

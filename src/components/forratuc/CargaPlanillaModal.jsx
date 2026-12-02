@@ -8,35 +8,29 @@ import { obtenerFechaHoy } from "../../utils/dateUtils";
  *   · en bolsa  → las bolsas que salieron, que entran al Depósito Producción;
  *   · a granel  → solo las bachadas: queda LISTA PARA CARGAR; el camión se carga
  *                 después (a la noche) con el peso de la balanza (PlanillasProduccion).
- * Por insumo se puede anotar el LOTE (la columna de la planilla de papel).
+ * Desde el 02/12 (pedido del usuario: "que solo pongan las cantidades") no
+ * lleva el cuadro de insumos (lote / usa / hay): los insumos se descuentan igual
+ * en el back, aunque queden en negativo.
  *
- * Props: orden, insumos ({ [materiaPrima]: kg en stock }), saving,
- *        onClose(), onGuardar(data) — data va tal cual a la API.
+ * Props: orden, saving, onClose(), onGuardar(data) — data va tal cual a la API.
  */
 const fmt = (n, dec = 2) => Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: dec });
 const redondear = (n) => Math.round(n * 100) / 100;
 
-const CargaPlanillaModal = ({ orden, insumos = {}, saving, onClose, onGuardar }) => {
+const CargaPlanillaModal = ({ orden, saving, onClose, onGuardar }) => {
   const faltan = redondear(orden.bachadas - (orden.bachadasHechas || 0));
   const granel = orden.envase === "granel";
-  const [f, setF] = useState({ fecha: obtenerFechaHoy(), bachadas: String(faltan), bolsas: "", observaciones: "", lotes: {} });
+  const [f, setF] = useState({ fecha: obtenerFechaHoy(), bachadas: String(faltan), bolsas: "", observaciones: "" });
   const set = (c) => setF((x) => ({ ...x, ...c }));
 
   const bach = Number(f.bachadas) || 0;
   const kgTeorico = redondear(bach * orden.kgBachada);
   const bolsasEsperadas = !granel && orden.kgPorBolsa ? Math.floor(kgTeorico / orden.kgPorBolsa) : null;
-  const filas = (orden.ingredientes || []).map((i) => {
-    const id = String(i.materiaPrima);
-    const usa = redondear(bach * (i.kgBachada || 0));
-    const hay = insumos[id] ?? 0;
-    return { id, nombre: i.nombre, usa, hay, falta: usa > hay };
-  });
-  const faltaAlgo = filas.some((x) => x.falta);
 
   const guardar = (e) => {
     e.preventDefault();
     onGuardar({
-      fecha: f.fecha, bachadas: bach, observaciones: f.observaciones, lotes: f.lotes,
+      fecha: f.fecha, bachadas: bach, observaciones: f.observaciones,
       ...(granel ? {} : { bolsas: Number(f.bolsas) }),
     });
   };
@@ -83,25 +77,6 @@ const CargaPlanillaModal = ({ orden, insumos = {}, saving, onClose, onGuardar })
                   </div>
                 )}
                 <div className="col-12">
-                  <table className="table table-sm small align-middle mb-1">
-                    <thead><tr><th>Insumo</th><th style={{ width: "28%" }}>Lote</th><th className="text-end">Usa</th><th className="text-end">Hay</th></tr></thead>
-                    <tbody>
-                      {filas.map((x) => (
-                        <tr key={x.id} className={x.falta ? "table-danger" : ""}>
-                          <td>{x.nombre}</td>
-                          <td>
-                            <input className="form-control form-control-sm" maxLength={60} value={f.lotes[x.id] || ""}
-                              onChange={(e) => set({ lotes: { ...f.lotes, [x.id]: e.target.value } })} />
-                          </td>
-                          <td className="text-end text-nowrap">{fmt(x.usa)} kg</td>
-                          <td className="text-end text-nowrap">{fmt(x.hay)} kg</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {faltaAlgo && <div className="small text-danger">No alcanza el insumo marcado en rojo: cargá antes el remito de compra.</div>}
-                </div>
-                <div className="col-12">
                   <input className="form-control form-control-sm" placeholder="Observaciones (opcional)" value={f.observaciones}
                     onChange={(e) => set({ observaciones: e.target.value })} />
                 </div>
@@ -109,7 +84,7 @@ const CargaPlanillaModal = ({ orden, insumos = {}, saving, onClose, onGuardar })
             </div>
             <div className="modal-footer">
               <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
-              <button type="submit" className="btn btn-success" disabled={saving || faltaAlgo}>
+              <button type="submit" className="btn btn-success" disabled={saving}>
                 {saving ? <span className="spinner-border spinner-border-sm me-1"></span> : <i className="bi bi-check-lg me-1"></i>}
                 {granel ? "Listo para cargar" : "Cargar bolsas"}
               </button>

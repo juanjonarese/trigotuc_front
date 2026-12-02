@@ -36,6 +36,7 @@ import {
 } from "../utils/planPollitos";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
+import { imprimirOrdenCargaPollitos } from "../utils/imprimirOrdenCargaPollitos";
 
 // Plan de Pollitos — la planilla del cliente hecha almanaque.
 //
@@ -1230,11 +1231,16 @@ const PlanPollitosPage = () => {
         reserva: linea._id,
       });
       await cargar({ silencioso: true });
-      Swal.fire({
+      const imprimir = await Swal.fire({
         icon: "success",
         title: `Orden ${orden.numero}`,
         html: `Código de retiro: <strong class="fs-4">${orden.codigoRetiro}</strong>`,
+        showCancelButton: true,
+        confirmButtonText: '<i class="bi bi-printer me-1"></i>Imprimir',
+        cancelButtonText: "Cerrar",
       });
+      // La emitida vuelve con el cliente como id: el de la reserva trae los datos.
+      if (imprimir.isConfirmed) imprimirOrdenCargaPollitos({ ...orden, cliente: linea.cliente });
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo emitir la orden.", "error");
     }
