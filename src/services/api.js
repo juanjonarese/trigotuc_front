@@ -488,6 +488,12 @@ export const obtenerCodigoPropuestoBolsa = async (categoria) => {
   return handleResponse(response);
 };
 
+// Las series de código que usan los "otros" (2026-12-03): [{ serie, cantidad, ultimo, siguiente }].
+export const obtenerSeriesCodigoForratuc = async () => {
+  const response = await fetch(`${API_URL}/productos-forratuc/series`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
 export const obtenerConstantesProductosForratuc = async () => {
   const response = await fetch(`${API_URL}/productos-forratuc/constantes`, { headers: getAuthHeaders() });
   return handleResponse(response);

@@ -10,8 +10,11 @@ import {
 /**
  * Productos de la avícola (2026-11-04, decisión del usuario): cada empresa
  * administra los suyos. Los de la avícola son pollo entero, trozado, huevo y
- * pollitos; los vende Forratuc, que de ellos solo cambia su código y si los
- * vende.
+ * pollitos; los vende Forratuc, que de ellos solo cambia si los vende.
+ *
+ * CÓDIGOS (2026-12-03): los pone el sistema y no se editan — pollo entero
+ * 100/120/140 + calibre, trozado 201/221/241 + corte, huevo el siguiente 3xx,
+ * pollitos el siguiente 4xx.
  *
  * Se dan de alta A MANO (la faena no cambia): el producto se vincula con el
  * stock por lo que se elige acá — especie + calibre, especie + corte + clase,
@@ -93,7 +96,6 @@ const AvicolaProductosPage = () => {
     e.preventDefault();
     const nuevo = !form._id;
     const conPropuesta = ["pollo", "trozado"].includes(form.rubro);
-    if (!form.codigo.trim() && !(nuevo && conPropuesta)) return Swal.fire("Falta el código", "Poné el código del producto.", "warning");
     if (!form.nombre.trim() && !(nuevo && conPropuesta)) return Swal.fire("Falta el nombre", "Poné el nombre del producto.", "warning");
     if (form.rubro === "huevo" && form.tiposStock.length === 0)
       return Swal.fire("Falta de dónde sale", "Tildá de qué huevo del stock sale.", "warning");
@@ -105,13 +107,13 @@ const AvicolaProductosPage = () => {
     try {
       const data = nuevo
         ? {
-            rubro: form.rubro, codigo: form.codigo.trim(), nombre: form.nombre.trim(), activo: form.activo,
+            rubro: form.rubro, nombre: form.nombre.trim(), activo: form.activo,
             ...(form.rubro === "pollo" ? { especie: form.especie, calibre: Number(form.calibre) } : {}),
             ...(form.rubro === "trozado" ? { especie: form.especie, tipo: form.tipo, claseTrozado: form.claseTrozado } : {}),
             ...(form.rubro === "huevo" ? { tiposStock: form.tiposStock } : {}),
           }
         : {
-            codigo: form.codigo.trim(), nombre: form.nombre.trim(), activo: form.activo,
+            nombre: form.nombre.trim(), activo: form.activo,
             ...(form.rubro === "huevo" ? { tiposStock: form.tiposStock } : {}),
           };
       await guardarProductoAvicola(form._id, data);
@@ -290,9 +292,10 @@ const AvicolaProductosPage = () => {
 
                       <div className="col-4">
                         <label className="form-label fw-semibold small mb-1">Código</label>
-                        <input className="form-control" value={form.codigo} maxLength={20}
-                          placeholder={!form._id && ["pollo", "trozado"].includes(form.rubro) ? "Propuesto" : ""}
-                          onChange={(e) => set({ codigo: e.target.value })} />
+                        {/* El código no se edita (03/12): lo pone el sistema al guardar. */}
+                        <input className="form-control bg-body-secondary" value={form.codigo} readOnly tabIndex={-1}
+                          placeholder="Lo pone el sistema" />
+                        {form._id && <div className="form-text">No se cambia</div>}
                       </div>
                       <div className="col-8">
                         <label className="form-label fw-semibold small mb-1">Nombre</label>

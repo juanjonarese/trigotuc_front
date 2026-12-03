@@ -720,20 +720,9 @@ const ForratucPlantaPage = () => {
                         </div>
                         <div className="col-4">
                           <label className="form-label small mb-1">2. Código</label>
-                          {(() => {
-                            const serie = (constantes?.categoriasAlimento || []).find((c) => c.key === modal.bolsa.categoria)?.serie;
-                            const c = modal.bolsa.codigo;
-                            const mal = c && (!/^\d{4}$/.test(c) || (serie && !c.startsWith(serie)));
-                            return (
-                              <>
-                                <input className={`form-control form-control-sm ${mal ? "is-invalid" : ""}`} value={c} required
-                                  inputMode="numeric" maxLength={4} disabled={!modal.bolsa.categoria}
-                                  placeholder={modal.bolsa.categoria ? "" : "Primero la categoría"}
-                                  onChange={(e) => setBolsa({ codigo: e.target.value.replace(/\D/g, "") })} />
-                                {mal && <div className="invalid-feedback">4 números de la serie {serie}xx.</div>}
-                              </>
-                            );
-                          })()}
+                          {/* 03/12: el código no se edita; es el siguiente de la serie. */}
+                          <input className="form-control form-control-sm bg-body-secondary" value={modal.bolsa.codigo} readOnly tabIndex={-1}
+                            placeholder={modal.bolsa.categoria ? "Lo pone el sistema" : "Primero la categoría"} />
                         </div>
                         <div className="col-3">
                           <label className="form-label small mb-1">3. Kg</label>
