@@ -538,7 +538,8 @@ export const obtenerMovimientosMateriaPrima = (id) => _planta(`/materias-primas/
 // La compra entra por remito (2026-11-18): { proveedor, numeroRemito, fecha, lineas: [{ materiaPrima, kg }], observaciones }
 export const obtenerRemitosMateriaPrima = () => _planta("/materias-primas/remitos");
 export const ingresarRemitoMateriaPrima = (data) => _planta("/materias-primas/remitos", { method: "POST", body: data });
-export const anularRemitoMateriaPrima = (id) => _planta(`/materias-primas/remitos/${id}/anular`, { method: "PATCH" });
+export const editarRemitoMateriaPrima = (id, data) => _planta(`/materias-primas/remitos/${id}`, { method: "PUT", body: data });
+export const anularRemitoMateriaPrima =(id) => _planta(`/materias-primas/remitos/${id}/anular`, { method: "PATCH" });
 export const obtenerFormulas = () => _planta("/formulas");
 // Una por alimento (la receta): { ingredientes: [{ materiaPrima, porcentaje }], observaciones }
 export const guardarFormula = (alimento, data) => _planta(`/formulas/${alimento}`, { method: "PUT", body: data });

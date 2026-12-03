@@ -10,6 +10,7 @@ import {
   obtenerMovimientosMateriaPrima,
   obtenerRemitosMateriaPrima,
   ingresarRemitoMateriaPrima,
+  editarRemitoMateriaPrima,
   anularRemitoMateriaPrima,
   obtenerFormulas,
   guardarFormula,
@@ -185,6 +186,13 @@ const ForratucPlantaPage = () => {
     if (isConfirmed) await hacer(fn, exito);
   };
   const set = (cambios) => setModal((m) => ({ ...m, ...cambios }));
+  // Editar un remito de compra (02/12): el mismo formulario del alta, cargado.
+  const editarRemito = (r) => setModal({
+    tipo: "remitoMP", editando: r._id, numero: r.numero,
+    yaEstaban: r.lineas.map((l) => String(l.materiaPrima)),
+    proveedor: r.proveedor, numeroRemito: r.numeroRemito, fecha: fechaInput(r.fecha), observaciones: r.observaciones || "",
+    lineas: r.lineas.map((l) => ({ materiaPrima: String(l.materiaPrima), kg: String(l.kg) })),
+  });
 
   const TablaConsumo = ({ filas }) => (
     <table className="table table-sm small mb-0">
@@ -468,31 +476,39 @@ const ForratucPlantaPage = () => {
                   ) : (
                     <table className="table table-sm table-hover align-middle small">
                       <thead>
-                        <tr><th>N°</th><th>Fecha</th><th>Proveedor</th><th>Remito</th><th>Insumos</th><th className="text-end">Kg</th><th></th></tr>
+                        <tr><th>N°</th><th>Fecha</th><th>Proveedor</th><th>Remito</th><th className="text-end">Insumos</th><th className="text-end">Kg</th><th></th></tr>
                       </thead>
                       <tbody>
+                        {/* Tabla limpia (02/12, pedido del usuario): el detalle de insumos va en el modal. */}
                         {remitosMP.map((r) => {
                           const anulado = r.estado === "anulado";
                           return (
-                            <tr key={r._id} className={anulado ? "text-muted text-decoration-line-through" : ""}>
-                              <td className="fw-semibold text-nowrap">{r.numero}</td>
+                            <tr key={r._id} className={anulado ? "text-muted" : ""} style={{ cursor: "pointer" }}
+                              onClick={() => setModal({ tipo: "verRemitoMP", remito: r })}>
+                              <td className={`fw-semibold text-nowrap ${anulado ? "text-decoration-line-through" : ""}`}>{r.numero}</td>
                               <td className="text-nowrap">{formatearFechaLocal(fechaInput(r.fecha) + "T12:00:00.000Z")}</td>
                               <td>{r.proveedor}</td>
                               <td className="text-nowrap">{r.numeroRemito}</td>
-                              <td>
-                                {r.lineas.map((l) => `${l.nombre} ${fmt(l.kg, 2)} kg`).join(" · ")}
-                                {r.observaciones && <div className="text-muted">{r.observaciones}</div>}
-                              </td>
+                              <td className="text-end">{r.lineas.length}</td>
                               <td className="text-end text-nowrap">{fmt(r.kgTotales, 2)}</td>
-                              <td className="text-end text-nowrap">
+                              <td className="text-end text-nowrap" onClick={(e) => e.stopPropagation()}>
+                                <button className="btn btn-sm btn-outline-secondary me-1" title="Ver detalle"
+                                  onClick={() => setModal({ tipo: "verRemitoMP", remito: r })}>
+                                  <i className="bi bi-eye"></i>
+                                </button>
+                                {!anulado && (
+                                  <button className="btn btn-sm btn-outline-primary me-1" title="Editar remito" onClick={() => editarRemito(r)}>
+                                    <i className="bi bi-pencil"></i>
+                                  </button>
+                                )}
                                 {anulado ? (
                                   <span className="badge bg-light text-muted border">Anulado</span>
                                 ) : (
-                                  <button className="btn btn-sm btn-link text-danger p-0" title="Anular remito"
+                                  <button className="btn btn-sm btn-outline-danger" title="Anular remito"
                                     onClick={() => confirmar(`¿Anular el remito ${r.numeroRemito}?`,
                                       "Se descuentan del stock los kg que trajo. Solo se puede si todavía no se usaron en elaboración.",
                                       () => anularRemitoMateriaPrima(r._id), "Remito anulado")}>
-                                    <i className="bi bi-x-circle"></i>
+                                    <i className="bi bi-x-lg"></i>
                                   </button>
                                 )}
                               </td>
@@ -509,6 +525,48 @@ const ForratucPlantaPage = () => {
         )}
 
         {/* ══════════ MODALES ══════════ */}
+        {modal?.tipo === "verRemitoMP" && (() => {
+          const r = modal.remito;
+          return (
+            <Modal titulo={<>Remito de compra {r.numero}{r.estado === "anulado" && <span className="badge bg-secondary ms-2">Anulado</span>}</>}
+              onClose={() => setModal(null)} ancho="modal-lg">
+              <div className="row g-2 small mb-3">
+                <div className="col-sm-4"><div className="text-muted">Proveedor</div><div className="fw-semibold">{r.proveedor}</div></div>
+                <div className="col-sm-3"><div className="text-muted">N° de remito</div><div className="fw-semibold">{r.numeroRemito}</div></div>
+                <div className="col-sm-2"><div className="text-muted">Fecha</div><div className="fw-semibold">{formatearFechaLocal(fechaInput(r.fecha) + "T12:00:00.000Z")}</div></div>
+                <div className="col-sm-3"><div className="text-muted">Cargó</div><div className="fw-semibold">{r.registradoPor?.nombreUsuario || "—"}</div></div>
+              </div>
+              {r.fechaEdicion && (
+                <div className="small text-muted mb-2">
+                  <i className="bi bi-pencil me-1"></i>Editado {formatearFechaLocal(r.fechaEdicion)}{r.editadoPor?.nombreUsuario ? ` por ${r.editadoPor.nombreUsuario}` : ""}
+                </div>
+              )}
+              {r.observaciones && <div className="alert alert-light border small py-2">{r.observaciones}</div>}
+              <div className="table-responsive" style={{ maxHeight: "55vh" }}>
+                <table className="table table-sm table-striped small mb-0">
+                  <thead className="sticky-top bg-white">
+                    <tr><th>Código</th><th>Insumo</th><th className="text-end">Kg</th></tr>
+                  </thead>
+                  <tbody>
+                    {r.lineas.map((l, i) => (
+                      <tr key={i}>
+                        <td className="text-muted text-nowrap">{l.codigo}</td>
+                        <td>{l.nombre}</td>
+                        <td className="text-end text-nowrap">{fmt(l.kg, 2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="fw-semibold">
+                      <td colSpan={2}>{r.lineas.length} insumo{r.lineas.length === 1 ? "" : "s"}</td>
+                      <td className="text-end text-nowrap">{fmt(r.kgTotales, 2)} kg</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </Modal>
+          );
+        })()}
         {modal?.tipo === "orden" && (() => {
           const granel = modal.envase === "granel";
           const b = formulaDe.get(modal.producto);
@@ -824,11 +882,17 @@ const ForratucPlantaPage = () => {
           const elegidas = new Set(modal.lineas.map((l) => l.materiaPrima).filter(Boolean));
           const total = modal.lineas.reduce((a, l) => a + (Number(l.kg) || 0), 0);
           return (
-            <Modal titulo="Ingresar remito de compra" ancho="modal-lg" saving={saving} onClose={() => setModal(null)} textoOk="Ingresar remito"
-              onSubmit={() => hacer(() => ingresarRemitoMateriaPrima({
-                proveedor: modal.proveedor, numeroRemito: modal.numeroRemito, fecha: modal.fecha, observaciones: modal.observaciones,
-                lineas: modal.lineas.filter((l) => l.materiaPrima).map((l) => ({ materiaPrima: l.materiaPrima, kg: Number(l.kg) })),
-              }), "Remito ingresado")}>
+            <Modal titulo={modal.editando ? `Editar remito de compra ${modal.numero}` : "Ingresar remito de compra"} ancho="modal-lg" saving={saving}
+              onClose={() => setModal(null)} textoOk={modal.editando ? "Guardar cambios" : "Ingresar remito"}
+              onSubmit={() => {
+                const datos = {
+                  proveedor: modal.proveedor, numeroRemito: modal.numeroRemito, fecha: modal.fecha, observaciones: modal.observaciones,
+                  lineas: modal.lineas.filter((l) => l.materiaPrima).map((l) => ({ materiaPrima: l.materiaPrima, kg: Number(l.kg) })),
+                };
+                return modal.editando
+                  ? hacer(() => editarRemitoMateriaPrima(modal.editando, datos), "Remito actualizado")
+                  : hacer(() => ingresarRemitoMateriaPrima(datos), "Remito ingresado");
+              }}>
               <div className="row g-3">
                 <div className="col-md-5">
                   <label className="form-label fw-semibold small mb-1">Proveedor</label>
@@ -844,15 +908,21 @@ const ForratucPlantaPage = () => {
                   <input type="date" className="form-control" max={obtenerFechaHoy()} value={modal.fecha} onChange={(e) => set({ fecha: e.target.value })} />
                 </div>
                 <div className="col-12">
+                  {modal.editando && (
+                    <div className="small text-muted mb-2">
+                      <i className="bi bi-info-circle me-1"></i>Si bajás kg o sacás un insumo, tiene que estar en el stock (si ya se usó en elaboración, no se puede).
+                    </div>
+                  )}
+                  <div style={{ maxHeight: "50vh", overflowY: "auto" }}>
                   <table className="table table-sm align-middle mb-1">
-                    <thead><tr><th>Materia prima</th><th style={{ width: "28%" }} className="text-end">Kg</th><th style={{ width: 40 }}></th></tr></thead>
+                    <thead className="sticky-top bg-white"><tr><th>Materia prima</th><th style={{ width: "28%" }} className="text-end">Kg</th><th style={{ width: 40 }}></th></tr></thead>
                     <tbody>
                       {modal.lineas.map((l, i) => (
                         <tr key={i}>
                           <td>
                             <select className="form-select form-select-sm" value={l.materiaPrima} required onChange={(e) => setLinea(i, { materiaPrima: e.target.value })}>
                               <option value="">Elegí…</option>
-                              {materias.filter((m) => m.activo && (!elegidas.has(String(m._id)) || String(m._id) === l.materiaPrima)).map((m) => (
+                              {materias.filter((m) => (m.activo || modal.yaEstaban?.includes(String(m._id))) && (!elegidas.has(String(m._id)) || String(m._id) === l.materiaPrima)).map((m) => (
                                 <option key={m._id} value={m._id}>{m.codigo} · {m.nombre}</option>
                               ))}
                             </select>
@@ -876,6 +946,7 @@ const ForratucPlantaPage = () => {
                       <tr><th className="text-end">Total</th><th className="text-end">{fmt(total, 2)} kg</th><th></th></tr>
                     </tfoot>
                   </table>
+                  </div>
                   <button type="button" className="btn btn-sm btn-outline-secondary"
                     disabled={modal.lineas.length >= materias.filter((m) => m.activo).length}
                     onClick={() => set({ lineas: [...modal.lineas, { materiaPrima: "", kg: "" }] })}>
