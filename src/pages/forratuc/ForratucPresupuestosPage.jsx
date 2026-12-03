@@ -835,16 +835,34 @@ const ForratucPresupuestosPage = () => {
   };
 
   const anular = async (p) => {
+    // Cobrado con QR (02/12): el superadmin puede devolver también el pago en Mercado Pago.
+    const qrPagado = p.pagoQr?.estado === "pagado";
+    const qrMonto = qrPagado ? pesos(p.pagoQr.montoPagado ?? p.pagoQr.importe) : "";
+    let devolverQr = false;
     const { value: motivo, isConfirmed } = await Swal.fire({
       title: `¿Anular el presupuesto ${escapeHtml(p.numero)}?`,
       html:
         (p.movimiento
           ? "Se <strong>devuelve el stock</strong> de lo que salió (pollo, huevo, pollitos, alimento)."
           : "No tocó stock: solo queda anulado.") +
-        (p.condicionPago === "cuenta_corriente" ? "<br/>Sale de la <strong>cuenta corriente</strong> del cliente." : ""),
+        (p.condicionPago === "cuenta_corriente" ? "<br/>Sale de la <strong>cuenta corriente</strong> del cliente." : "") +
+        (qrPagado && esSuperadmin
+          ? `<div class="form-check text-start mt-3 mx-auto" style="max-width:340px">
+               <input class="form-check-input" type="checkbox" id="devolverQr" checked>
+               <label class="form-check-label" for="devolverQr">Devolver también el pago en <strong>Mercado Pago</strong> (${qrMonto})</label>
+             </div>`
+          : "") +
+        (qrPagado && !esSuperadmin
+          ? `<div class="small text-muted mt-2">Se cobró ${qrMonto} con QR: la plata <strong>no</strong> se devuelve sola, hay que hacerlo en Mercado Pago.</div>`
+          : "") +
+        (p.pagoQr?.estado === "devuelto" ? `<div class="small text-muted mt-2">El pago con QR ya se devolvió en Mercado Pago.</div>` : ""),
       input: "text",
       inputPlaceholder: "Por qué se anula",
       inputValidator: (v) => (!v?.trim() ? "Escribí el motivo." : undefined),
+      preConfirm: (v) => {
+        devolverQr = !!document.getElementById("devolverQr")?.checked;
+        return v;
+      },
       showCancelButton: true,
       confirmButtonText: "Sí, anular",
       confirmButtonColor: "#dc3545",
@@ -852,8 +870,14 @@ const ForratucPresupuestosPage = () => {
     });
     if (!isConfirmed) return;
     try {
-      await anularPresupuestoForratuc(p._id, motivo.trim());
-      await Swal.fire({ icon: "success", title: "Anulado", timer: 1400, showConfirmButton: false });
+      await anularPresupuestoForratuc(p._id, motivo.trim(), devolverQr);
+      await Swal.fire({
+        icon: "success",
+        title: devolverQr ? "Anulado y pago devuelto" : "Anulado",
+        text: devolverQr ? `Mercado Pago le devuelve ${qrMonto} al cliente.` : undefined,
+        timer: devolverQr ? 2500 : 1400,
+        showConfirmButton: false,
+      });
       cargarLista();
       cargarSolicitudes(); // un pedido de edición que esperaba queda cancelado
       cargar();

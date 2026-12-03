@@ -252,9 +252,10 @@ export const crearPresupuestoForratuc = async (data) => {
   return handleResponse(response);
 };
 
-export const anularPresupuestoForratuc = async (id, motivo) => {
+// devolverQr (02/12, solo superadmin): devuelve también el pago del QR en Mercado Pago.
+export const anularPresupuestoForratuc = async (id, motivo, devolverQr = false) => {
   const response = await fetch(`${API_URL}/presupuestos-forratuc/${id}/anular`, {
-    method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
+    method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo, devolverQr }),
   });
   return handleResponse(response);
 };
