@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef } f
 import SelectDropdown from "./SelectDropdown";
 import { ESPECIE_DEFAULT, BADGE_ESPECIE, especieDe, etiquetaEspecie, claveEntero, calibresDeEspecie } from "../utils/especies";
 
-const CALIBRES = [5, 6, 7, 8, 9, 10, 11];
+const CALIBRES = [5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 const calcularCajones = (pollos, calibre) =>
   pollos && calibre ? Math.floor(Number(pollos) / Number(calibre)) : 0;
