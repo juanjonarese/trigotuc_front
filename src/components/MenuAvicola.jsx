@@ -49,8 +49,12 @@ const MenuAvicola = ({ ctx, grupo }) => {
           cámara Trigotuc y huevo, así que no es del frigorífico. La ruta
           sigue siendo /frigorifico/salida-mostrador para no romper enlaces.
           Desde el 2026-10-30 (pedido del usuario) vive solo acá, también para
-          quien tiene Forratuc: Forratuc vende con presupuestos. */}
-      {tienePermiso("avicola.salida-mostrador") && (
+          quien tiene Forratuc: Forratuc vende con presupuestos.
+          ⚠️ COMENTADO el 2026-12-04 (pedido del usuario): el pollo ya lo vende
+          Forratuc por presupuesto (que descuenta la cámara solo); cargarlo
+          además acá lo descontaba dos veces. La ruta y la página siguen. Para
+          volver a mostrarlo, descomentar este bloque. */}
+      {/* {tienePermiso("avicola.salida-mostrador") && (
         <a
           href="#"
           className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
@@ -61,7 +65,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
           <i className="bi bi-shop fs-5"></i>
           <span>Salida Mostrador</span>
         </a>
-      )}
+      )} */}
 
       {/* Productos (2026-11-04): los de la avícola (pollo, trozado, huevo,
           pollitos), que vende Forratuc. Los administra la avícola. ⚠️ Solo
