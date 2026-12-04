@@ -17,6 +17,10 @@ import {
  *   Forratuc RECIBE (carga lo que llegó; si no coincide, el motivo) y recién
  *   ahí sale del Depósito Producción y entra a la Forrajería.
  *
+ * Desde el 2026-12-04 (pedido del usuario) se elige DE DÓNDE sale: Depósito
+ * Producción o Carbonato (`origenesPedido` del back); lo envía Producción igual
+ * y el stock sale de ese depósito.
+ *
  * El mismo componente en las dos puntas: `lado="forratuc"` (pantalla Pedidos a
  * Producción: pedir, recibir, anular) y `lado="produccion"` (solapa de la
  * pantalla Producción: ver y enviar).
@@ -42,8 +46,13 @@ let siguiente = 1;
 const renglonVacio = () => ({ id: siguiente++, producto: "", cantidad: "" });
 
 // ── Modal: pedir (Forratuc), enviar (Producción) o recibir (Forratuc) ───────
-const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
-  const hay = Object.fromEntries((productos || []).map((p) => [p.alimento, p.cantidad]));
+const PedidoModal = ({ modo, pedido, productos, origenes, onClose, onListo }) => {
+  // De qué depósito sale: al pedir se elige; al enviar/recibir, el del pedido.
+  const [origen, setOrigen] = useState(pedido?.origen || "planta");
+  const etiquetaOrigen = (origenes || []).find((o) => o.key === origen)?.etiqueta || pedido?.origenEtiqueta || "Depósito Producción";
+  const corto = etiquetaOrigen.replace(/^Depósitos+/, "");
+  const stockDe = (p) => p?.porDeposito?.[origen] ?? (origen === "planta" ? p?.cantidad : 0) ?? 0;
+  const hay = Object.fromEntries((productos || []).map((p) => [p.alimento, stockDe(p)]));
   const [renglones, setRenglones] = useState([renglonVacio()]);
   // Recibir directo (25/11): Forratuc recibe un pedido que Producción no puso en
   // camino (el camión llegó igual). Arranca en lo pedido y no pide motivo.
@@ -57,7 +66,7 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
 
   const grupos = [];
   // Lo pedido entra a la Forrajería: solo lo que va ahí (25/11).
-  for (const p of (productos || []).filter((x) => x.activo && vaEnDeposito(x, "forrajeria"))) {
+  for (const p of (productos || []).filter((x) => x.activo && vaEnDeposito(x, "forrajeria") && vaEnDeposito(x, origen))) {
     const titulo = grupoDeposito(p);
     const g = grupos.find((x) => x.titulo === titulo) || (grupos.push({ titulo, items: [] }), grupos[grupos.length - 1]);
     g.items.push(p);
@@ -78,14 +87,14 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
         if (!r.producto) return Swal.fire("Falta el producto", `Renglón ${i + 1}: elegí el producto.`, "warning");
         if (!entero(r.cantidad, 1)) return Swal.fire("Cantidad", `Renglón ${i + 1}: de 1 en adelante, sin decimales.`, "warning");
       }
-      confirmar = `Le pedís a Producción:<br>${usados.map((r) => `${escapeHtml(cant(Number(r.cantidad), porKey[r.producto]?.unidad))} ${escapeHtml(porKey[r.producto]?.etiqueta || "")}`).join("<br>")}`;
-      accion = () => crearPedidoProduccion({ observaciones: texto.trim(), lineas: usados.map((r) => ({ producto: r.producto, cantidad: Number(r.cantidad) })) });
+      confirmar = `Le pedís a Producción, del ${escapeHtml(etiquetaOrigen)}:<br>${usados.map((r) => `${escapeHtml(cant(Number(r.cantidad), porKey[r.producto]?.unidad))} ${escapeHtml(porKey[r.producto]?.etiqueta || "")}`).join("<br>")}`;
+      accion = () => crearPedidoProduccion({ origen, observaciones: texto.trim(), lineas: usados.map((r) => ({ producto: r.producto, cantidad: Number(r.cantidad) })) });
     } else {
       const campo = modo === "enviar" ? "enviado" : "recibido";
       for (const l of pedido.lineas) {
         if (!entero(cantidades[l.producto], 0)) return Swal.fire("Cantidad", `${l.nombre}: de 0 en adelante, sin decimales.`, "warning");
         if ((modo === "enviar" || directo) && Number(cantidades[l.producto]) > (hay[l.producto] ?? 0))
-          return Swal.fire("No alcanza", `De ${l.nombre} hay ${cant(hay[l.producto] ?? 0, l.unidad)} en Producción.`, "warning");
+          return Swal.fire("No alcanza", `De ${l.nombre} hay ${cant(hay[l.producto] ?? 0, l.unidad)} en ${etiquetaOrigen}.`, "warning");
       }
       if (!pedido.lineas.some((l) => Number(cantidades[l.producto]) > 0))
         return Swal.fire("Nada", modo === "enviar" ? "No mandás nada: si no hay, que Forratuc anule el pedido." : "No llegó nada: si no se recibe, anulá el pedido.", "warning");
@@ -93,7 +102,7 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
       const lineas = pedido.lineas.map((l) => ({ producto: l.producto, [campo]: Number(cantidades[l.producto]) }));
       confirmar = modo === "enviar"
         ? `Mandás a la Forrajería:<br>${pedido.lineas.map((l) => `${escapeHtml(cant(Number(cantidades[l.producto]), l.unidad))} ${escapeHtml(l.nombre)}`).join("<br>")}<br><br>Se imprime el remito para que viaje con la mercadería.`
-        : `Recibís:<br>${pedido.lineas.map((l) => `${escapeHtml(cant(Number(cantidades[l.producto]), l.unidad))} ${escapeHtml(l.nombre)}`).join("<br>")}<br><br>Sale del Depósito Producción y entra a la Forrajería.${directo ? "<br><br>Producción no lo puso en camino: queda como enviado y recibido con esto." : ""}`;
+        : `Recibís:<br>${pedido.lineas.map((l) => `${escapeHtml(cant(Number(cantidades[l.producto]), l.unidad))} ${escapeHtml(l.nombre)}`).join("<br>")}<br><br>Sale del ${escapeHtml(etiquetaOrigen)} y entra a la Forrajería.${directo ? "<br><br>Producción no lo puso en camino: queda como enviado y recibido con esto." : ""}`;
       accion = () => modo === "enviar"
         ? enviarPedidoProduccion(pedido.id, { observaciones: texto.trim(), lineas })
         : recibirPedidoProduccion(pedido.id, { motivoDiferencia: texto.trim(), lineas });
@@ -118,7 +127,7 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
 
   const titulo = {
     pedir: <><i className="bi bi-cart-plus me-2 text-primary"></i>Pedido a Producción</>,
-    enviar: <><i className="bi bi-truck me-2 text-info"></i>Enviar {pedido?.numero}</>,
+    enviar: <><i className="bi bi-truck me-2 text-info"></i>Enviar {pedido?.numero} <small className="text-muted">desde {etiquetaOrigen}</small></>,
     recibir: <><i className="bi bi-box-arrow-in-down me-2 text-success"></i>Recibir {pedido?.numero}</>,
   }[modo];
 
@@ -134,10 +143,19 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
             <div className="modal-body">
               {modo === "pedir" ? (
                 <>
-                  <p className="small text-muted mb-2">Va para el <strong>Depósito Forrajería</strong>. "En Producción" es lo que tienen hoy (se puede pedir más: lo preparan).</p>
+                  <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <label className="form-label fw-semibold small mb-0">Sale de</label>
+                    <div className="btn-group btn-group-sm" role="group">
+                      {(origenes?.length ? origenes : [{ key: "planta", etiqueta: "Depósito Producción" }]).map((o) => (
+                        <button key={o.key} type="button" className={`btn ${origen === o.key ? "btn-primary" : "btn-outline-primary"}`}
+                          onClick={() => { setOrigen(o.key); setRenglones([renglonVacio()]); }}>{o.etiqueta}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="small text-muted mb-2">Va para el <strong>Depósito Forrajería</strong>. "En {corto}" es lo que hay hoy ahí (se puede pedir más: lo preparan).</p>
                   <table className="table table-sm align-middle mb-2">
                     <thead className="table-light">
-                      <tr><th>Producto</th><th className="text-end" style={{ width: 130 }}>En Producción</th><th style={{ width: 150 }}>Cantidad</th><th style={{ width: 40 }}></th></tr>
+                      <tr><th>Producto</th><th className="text-end" style={{ width: 130 }}>En {corto}</th><th style={{ width: 150 }}>Cantidad</th><th style={{ width: 40 }}></th></tr>
                     </thead>
                     <tbody>
                       {renglones.map((r) => {
@@ -154,7 +172,7 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
                                 ))}
                               </select>
                             </td>
-                            <td className={`text-end small ${p && !(p.cantidad > 0) ? "text-danger" : "text-muted"}`}>{p ? cant(p.cantidad, p.unidad) : ""}</td>
+                            <td className={`text-end small ${p && !(stockDe(p) > 0) ? "text-danger" : "text-muted"}`}>{p ? cant(stockDe(p), p.unidad) : ""}</td>
                             <td>
                               <input type="number" min="1" step="1" className="form-control form-control-sm" value={r.cantidad}
                                 onChange={(e) => set(r.id, { cantidad: e.target.value })} />
@@ -179,7 +197,7 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
                 <>
                 {directo && (
                   <div className="alert alert-info small py-2 mb-2">
-                    <i className="bi bi-info-circle me-1"></i>Producción todavía no lo puso <strong>en camino</strong>. Si la mercadería ya llegó, cargá lo que llegó y se recibe directo: sale del Depósito Producción y entra a la Forrajería.
+                    <i className="bi bi-info-circle me-1"></i>Producción todavía no lo puso <strong>en camino</strong>. Si la mercadería ya llegó, cargá lo que llegó y se recibe directo: sale del {etiquetaOrigen} y entra a la Forrajería.
                   </div>
                 )}
                 <table className="table table-sm align-middle mb-3">
@@ -187,7 +205,7 @@ const PedidoModal = ({ modo, pedido, productos, onClose, onListo }) => {
                     <tr>
                       <th>Producto</th>
                       <th className="text-end">Pedido</th>
-                      {(modo === "enviar" || directo) && <th className="text-end">En Producción</th>}
+                      {(modo === "enviar" || directo) && <th className="text-end">En {corto}</th>}
                       {modo === "recibir" && !directo && <th className="text-end">Enviado</th>}
                       <th style={{ width: 150 }}>{modo === "enviar" ? "Mandás" : "Llegó"}</th>
                     </tr>
@@ -243,6 +261,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
   const esForratuc = lado === "forratuc";
   const [pedidos, setPedidos] = useState([]);
   const [productos, setProductos] = useState([]);
+  const [origenes, setOrigenes] = useState([]);
   const [verTodos, setVerTodos] = useState(false);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null); // { modo, pedido }
@@ -256,6 +275,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
       ]);
       setPedidos(lista);
       setProductos(dep?.productos || []);
+      setOrigenes(dep?.origenesPedido || []);
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudieron leer los pedidos.", "error");
     } finally {
@@ -267,7 +287,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
   const anular = async (p) => {
     const { value: motivo, isConfirmed } = await Swal.fire({
       title: `¿Anular el ${escapeHtml(p.numero)}?`,
-      html: p.estado === "recibido" ? "La mercadería vuelve al Depósito Producción (si la Forrajería todavía la tiene)." : "El stock no se tocó todavía.",
+      html: p.estado === "recibido" ? `La mercadería vuelve al ${escapeHtml(p.origenEtiqueta || "Depósito Producción")} (si la Forrajería todavía la tiene).` : "El stock no se tocó todavía.",
       input: "text", inputPlaceholder: "Motivo (opcional)", icon: "warning",
       showCancelButton: true, confirmButtonText: "Anular", cancelButtonText: "Volver", confirmButtonColor: "#dc3545",
     });
@@ -320,6 +340,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
                   <div className="card-header bg-white d-flex flex-wrap gap-2 align-items-center">
                     <strong>{p.numero}</strong>
                     <span className={`badge ${e.clase}`}>{e.texto}</span>
+                    {p.origen && p.origen !== "planta" && <span className="badge bg-light text-dark border">desde {p.origenEtiqueta}</span>}
                     {p.recibidoDirecto && <span className="badge bg-light text-dark border">recibido directo</span>}
                     {p.conDiferencia && <span className="badge bg-danger-subtle text-danger-emphasis">con diferencia</span>}
                     <span className="small text-muted ms-auto">{dia(p.fecha)} · pidió {p.pedidoPorNombre || "—"}</span>
@@ -376,6 +397,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
           modo={modal.modo}
           pedido={modal.pedido}
           productos={productos}
+          origenes={origenes}
           onClose={() => setModal(null)}
           onListo={() => { setModal(null); cargar(); }}
         />
