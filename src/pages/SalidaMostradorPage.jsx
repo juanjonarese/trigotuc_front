@@ -100,7 +100,7 @@ const Fila = ({ izq, der }) => (
   </div>
 );
 
-const StockVenta = ({ enteros, trozados, huevos, huevosPorMaple, pollitos }) => {
+const StockVenta = ({ enteros, trozados, huevos, huevosPorMaple, huevosPorMapleTipo, pollitos }) => {
   const variasEspEnteros = hayVariasEspecies(enteros);
   const variasEspTroz = hayVariasEspecies(trozados);
   const totalCajones = enteros.reduce((a, e) => a + (e.cajones || 0), 0);
@@ -137,7 +137,7 @@ const StockVenta = ({ enteros, trozados, huevos, huevosPorMaple, pollitos }) => 
               <Fila key={h.tipo} izq={h.etiqueta} der={`${fmt(h.maples)} maples`} />
             ))}
             <div className="text-muted pt-1" style={{ fontSize: ".72rem" }}>
-              Maple de {huevosPorMaple} huevos.
+              Maple de {huevosPorMaple} huevos (doble yema, de {huevosPorMapleTipo?.dobleYema ?? huevosPorMaple}).
             </div>
           </Columna>
           {/* Pollitos (2026-10-10): stock PROPIO del mostrador, lo que le envió
@@ -273,6 +273,8 @@ const SalidaMostradorPage = () => {
   const variasEspeciesTroz = hayVariasEspecies(trozadosDisp);
   const huevosDisp = stockHuevos?.porTipo || [];
   const huevosPorMaple = stockHuevos?.huevosPorMaple ?? 30;
+  // El maple depende del tipo (04/12: el doble yema lleva 15).
+  const porMapleDe = (tipo) => stockHuevos?.huevosPorMapleTipo?.[tipo] ?? huevosPorMaple;
   // { apiSucio: "API sucio", ... } para poder nombrar los tipos en los resúmenes.
   const etiquetasHuevo = Object.fromEntries(huevosDisp.map((h) => [h.tipo, h.etiqueta]));
 
@@ -282,6 +284,7 @@ const SalidaMostradorPage = () => {
     .filter((h) => maples(h.tipo) > 0)
     .map((h) => ({ tipo: h.tipo, maples: maples(h.tipo) }));
   const totalMaples = huevosCargados.reduce((s, h) => s + h.maples, 0);
+  const totalHuevosCargados = huevosCargados.reduce((s, h) => s + h.maples * porMapleDe(h.tipo), 0);
   const pollitosDisp = stockPollitos?.total || 0;
   const pollitosCargados = Number(pollitosVenta) || 0;
 
@@ -468,6 +471,7 @@ const SalidaMostradorPage = () => {
                 trozados={trozadosDisp}
                 huevos={huevosDisp}
                 huevosPorMaple={huevosPorMaple}
+                huevosPorMapleTipo={stockHuevos?.huevosPorMapleTipo}
                 pollitos={stockPollitos}
               />
               <div className="card border-0 shadow-sm">
@@ -581,7 +585,7 @@ const SalidaMostradorPage = () => {
                                     />
                                   </td>
                                   <td className="text-muted small">
-                                    {cargado > 0 ? `${fmt(cargado * huevosPorMaple)} huevos` : "—"}
+                                    {cargado > 0 ? `${fmt(cargado * porMapleDe(h.tipo))} huevos` : "—"}
                                   </td>
                                 </tr>
                               );
@@ -591,7 +595,7 @@ const SalidaMostradorPage = () => {
                         {totalMaples > 0 && (
                           <div className="form-text">
                             Total: <strong>{fmt(totalMaples)} maples</strong> ={" "}
-                            {fmt(totalMaples * huevosPorMaple)} huevos — sale del stock de huevo de
+                            {fmt(totalHuevosCargados)} huevos — sale del stock de huevo de
                             Trigotuc, lo más viejo primero.
                           </div>
                         )}
@@ -805,7 +809,7 @@ const SalidaMostradorPage = () => {
                                 value={h.maples} onChange={(ev) => setHuevoMaples(idx, ev.target.value)} />
                             </td>
                             <td className="text-muted small">
-                              {Number(h.maples) > 0 ? `${fmt(Number(h.maples) * huevosPorMaple)} huevos` : "—"}
+                              {Number(h.maples) > 0 ? `${fmt(Number(h.maples) * porMapleDe(h.tipo))} huevos` : "—"}
                             </td>
                           </tr>
                         ))}

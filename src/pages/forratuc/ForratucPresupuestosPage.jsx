@@ -280,6 +280,8 @@ const ForratucPresupuestosPage = () => {
 
   const kgPorCajon = constantes?.kgPorCajon ?? 20;
   const huevosPorMaple = constantes?.huevosPorMaple ?? stockHuevos?.huevosPorMaple ?? 30;
+  // El maple depende del tipo (04/12: el doble yema lleva 15).
+  const porMapleDe = (tipo) => constantes?.huevosPorMapleTipo?.[tipo] ?? stockHuevos?.huevosPorMapleTipo?.[tipo] ?? huevosPorMaple;
 
   // Los productos activos del alta, por clave y por código, y agrupados por rubro.
   const productoPorClave = useMemo(() => Object.fromEntries(productos.map((p) => [p.clave, p])), [productos]);
@@ -290,7 +292,7 @@ const ForratucPresupuestosPage = () => {
   const gruposProductos = useMemo(() => {
     const titulo = {
       pollo: "Pollo entero (precio por cajón)", trozado: "Trozado (precio por caja)",
-      huevo: `Huevo (maple de ${huevosPorMaple})`, pollito: "Pollitos", alimento: "Alimento balanceado", otros: "Otros",
+      huevo: "Huevo (por maple)", pollito: "Pollitos", alimento: "Alimento balanceado", otros: "Otros",
     };
     const porRubro = new Map();
     // Los de un rubro creado por el usuario (25/11), con su nombre.
@@ -299,7 +301,7 @@ const ForratucPresupuestosPage = () => {
       : p.rubro === "otros" && p.rubroVista ? p.rubroVista : p.rubro);
     for (const p of productos) porRubro.set(grupo(p), [...(porRubro.get(grupo(p)) || []), p]);
     return [...porRubro].map(([rubro, items]) => ({ titulo: titulo[rubro] || rubro.replace(/^propio:/, ""), items }));
-  }, [productos, huevosPorMaple]);
+  }, [productos]);
 
   // Qué hay en cada depósito de la venta (por origen del producto: ver el back).
   const depositos = constantes?.depositosAlimento || [];
@@ -337,7 +339,7 @@ const ForratucPresupuestosPage = () => {
       // descarte de inoculación): se suman en huevos y recién ahí se pasa a maples.
       const tipos = prod.tiposStock || [prod.tipo];
       const huevos = (stockHuevos?.porTipo || []).filter((h) => tipos.includes(h.tipo)).reduce((a, h) => a + h.huevos, 0);
-      return Math.floor(huevos / huevosPorMaple);
+      return Math.floor(huevos / porMapleDe(prod.tipo));
     }
     if (prod.origen === "pollito") return stockPollitos?.total || 0;
     return stockAlimento?.productos?.find((x) => x.alimento === prod.stockKey)?.porDeposito?.[deposito] || 0;
