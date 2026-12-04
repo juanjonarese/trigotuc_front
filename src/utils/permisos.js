@@ -65,6 +65,7 @@ const RUTAS_PERMISO = [
   { ruta: "/proyeccion", claves: ["avicola.proyeccion"] },
   { ruta: "/frigorifico/salida-mostrador", claves: ["avicola.salida-mostrador"] },
   { ruta: "/avicola/productos", claves: ["avicola.productos"] },
+  { ruta: "/avicola/cuentas-corrientes", claves: ["avicola.cuentas-corrientes"] },
   { ruta: "/alimento/envios", claves: ["alimento.envios"] },
   { ruta: "/alimento/silos", claves: ["alimento.silos"] },
   { ruta: "/reproductores/galpones/nuevo", claves: ["repro.ingreso-plantel"] },

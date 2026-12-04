@@ -2095,3 +2095,43 @@ export const eliminarSanidad = async (modulo, loteId, tipo, registroId) => {
   });
   return handleResponse(response);
 };
+
+// ── Cuenta corriente de clientes de la AVÍCOLA (2026-12-03) ─────────────────
+// Saldos del sistema anterior (remitos pendientes al 30/11/2026) + cobros RCA-.
+// En desarrollo: solo superadmin.
+export const obtenerConstantesCtaCteAvicola = async () => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/constantes`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const obtenerCuentasCorrientesAvicola = async () => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const obtenerCuentaClienteAvicola = async (clienteId) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/${clienteId}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+// data: { cliente, fecha, pagos[], imputaciones: [{ comprobante, importe }], observaciones }
+export const registrarCobroAvicola = async (data) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/cobros`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
+
+export const anularCobroAvicola = async (id, motivo) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/cobros/${id}/anular`, {
+    method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
+  });
+  return handleResponse(response);
+};
+
+export const anularComprobanteAvicola = async (id, motivo) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/comprobantes/${id}/anular`, {
+    method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
+  });
+  return handleResponse(response);
+};

@@ -61,6 +61,7 @@ const ForratucOrdenesCargaPage = lazyConRecarga(() => import("./pages/forratuc/F
 const ForratucListasPreciosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucListasPreciosPage"));
 const ForratucCajaPage = lazyConRecarga(() => import("./pages/forratuc/ForratucCajaPage"));
 const AvicolaProductosPage = lazyConRecarga(() => import("./pages/AvicolaProductosPage"));
+const AvicolaCuentasCorrientesPage = lazyConRecarga(() => import("./pages/AvicolaCuentasCorrientesPage"));
 import ProtectedRoute from "./components/ProtectedRoute";
 
 // Cada pantalla se descarga recién cuando se abre (2026-11-06): el bundle único
@@ -109,6 +110,7 @@ function App() {
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         {/* Productos de la avícola (2026-11-04): los administra ella; los vende Forratuc. */}
         <Route path="/avicola/productos" element={<ProtectedRoute><AvicolaProductosPage /></ProtectedRoute>} />
+        <Route path="/avicola/cuentas-corrientes" element={<ProtectedRoute><AvicolaCuentasCorrientesPage /></ProtectedRoute>} />
         {/* Proyección vive en la raíz del menú (cruza Reproductores y Granja). */}
         <Route path="/proyeccion" element={<ProtectedRoute><ProyeccionPage /></ProtectedRoute>} />
         <Route path="/clientes" element={<ProtectedRoute><ClientesPage /></ProtectedRoute>} />

@@ -81,8 +81,8 @@ const tablaPagos = (pagos, medios) => `
 
 const operadorDe = (d) => d.registradoPor?.nombreUsuario || "";
 
-const encabezado = (titulo, subtitulo, d) => {
-  const datosEmisor = [EMISOR.direccion, EMISOR.localidad, EMISOR.telefono && `Tel. ${EMISOR.telefono}`]
+const encabezado = (titulo, subtitulo, d, emisor = EMISOR) => {
+  const datosEmisor = [emisor.direccion, emisor.localidad, emisor.telefono && `Tel. ${emisor.telefono}`]
     .filter(Boolean)
     .map(escapeHtml)
     .join(" · ");
@@ -90,10 +90,10 @@ const encabezado = (titulo, subtitulo, d) => {
   return `
     <header>
       <div class="emisor">
-        <div class="marca">${escapeHtml(EMISOR.razonSocial)}</div>
-        <div class="sub">${escapeHtml(EMISOR.subtitulo)}</div>
+        <div class="marca">${escapeHtml(emisor.razonSocial)}</div>
+        <div class="sub">${escapeHtml(emisor.subtitulo)}</div>
         ${datosEmisor ? `<div class="dir">${datosEmisor}</div>` : ""}
-        ${EMISOR.cuit ? `<div class="dir">CUIT ${escapeHtml(EMISOR.cuit)}</div>` : ""}
+        ${emisor.cuit ? `<div class="dir">CUIT ${escapeHtml(emisor.cuit)}</div>` : ""}
       </div>
       <div class="doc">
         <div class="titulo">${titulo}</div>
@@ -303,22 +303,22 @@ export const imprimirPresupuestoForratuc = (presupuesto, { medios = [], validezD
 // ── Recibo de cuenta corriente ──────────────────────────────────────────────
 
 // Qué comprobantes cancela el cobro (2026-11-06) y lo que queda a cuenta.
-const imputacionesRecibo = (r) => {
+const imputacionesRecibo = (r, etiqueta = "presupuesto") => {
   const lista = r.imputaciones || [];
   if (!lista.length) return "";
   const imputado = lista.reduce((a, i) => a + i.importe, 0);
   const aCuenta = Math.round((r.total - imputado) * 100) / 100;
   return `<div class="pago"><table>
-      <thead><tr><th>Cancela el presupuesto</th><th class="num">Importe</th></tr></thead>
+      <thead><tr><th>Cancela el ${etiqueta}</th><th class="num">Importe</th></tr></thead>
       <tbody>${lista.map((i) => `<tr><td>${escapeHtml(i.numero)}</td><td class="num">${pesos(i.importe)}</td></tr>`).join("")}
       ${aCuenta > 0 ? `<tr><td>A cuenta (saldo a favor)</td><td class="num">${pesos(aCuenta)}</td></tr>` : ""}</tbody>
     </table></div>`;
 };
 
-const copiaRecibo = (r, medios, cliente) => `
+const copiaRecibo = (r, medios, cliente, op = {}) => `
   <div class="copia">
     ${r.estado === "anulado" ? `<div class="sello">ANULADO</div>` : ""}
-    ${encabezado("RECIBO", "COBRO DE CUENTA CORRIENTE", r)}
+    ${encabezado("RECIBO", "COBRO DE CUENTA CORRIENTE", r, op.emisor)}
     ${bloqueCliente({
       clienteNombre: r.clienteNombre,
       clienteCuit: cliente?.cuit,
@@ -328,22 +328,23 @@ const copiaRecibo = (r, medios, cliente) => `
 
     <div>Recibimos la suma de <strong>${pesos(r.total)}</strong>${(r.imputaciones || []).length ? "" : " a cuenta del saldo de su cuenta corriente"}, en:</div>
     <div class="pago">${tablaPagos(r.pagos || [], medios)}</div>
-    ${imputacionesRecibo(r)}
+    ${imputacionesRecibo(r, op.etiquetaComprobante)}
 
     <div class="total"><span>TOTAL RECIBIDO</span> <strong>${pesos(r.total)}</strong></div>
     ${r.observaciones ? `<div class="obs"><strong>Observaciones:</strong> ${escapeHtml(r.observaciones)}</div>` : ""}
 
     <footer>
       <div class="firmas">
-        <div class="firma">Firma Forratuc</div>
+        <div class="firma">Firma ${escapeHtml(op.firma || "Forratuc")}</div>
         <div class="firma">Aclaración</div>
       </div>
     </footer>
   </div>`;
 
-// `cliente` (opcional) completa CUIT, domicilio y teléfono en el papel.
-export const imprimirReciboForratuc = (recibo, { medios = [], cliente = null } = {}) => {
-  const copia = copiaRecibo(recibo, medios, cliente);
+// `cliente` (opcional) completa CUIT, domicilio y teléfono en el papel. `emisor`,
+// `firma` y `etiquetaComprobante`: para el recibo de otra empresa (la avícola, 2026-12-03).
+export const imprimirReciboForratuc = (recibo, { medios = [], cliente = null, emisor, firma, etiquetaComprobante } = {}) => {
+  const copia = copiaRecibo(recibo, medios, cliente, { emisor, firma, etiquetaComprobante });
   imprimirHtml(documento(`Recibo ${recibo.numero || ""}`, duplicado(copia, (recibo.pagos || []).length + (recibo.imputaciones || []).length <= 6)));
 };
 

@@ -35,7 +35,14 @@ const repartir = (importe, pendientes) => {
  * queda A CUENTA (saldo a favor). Se cobra también con transferencia, cheque y
  * e-cheq (`mediosCobro`).
  */
-const RegistrarPagoModal = ({ clientes, mediosPago, clienteInicial = "", onClose, onRegistrado }) => {
+// La Avícola lo usa también (2026-12-03, cuenta corriente de la avícola) pasándole
+// sus funciones: `obtenerCuenta`, `registrar`, `imprimir`, el campo del id en la
+// imputación y cómo se llama el comprobante. Sin esas props, Forratuc como siempre.
+const RegistrarPagoModal = ({
+  clientes, mediosPago, clienteInicial = "", onClose, onRegistrado,
+  obtenerCuenta = obtenerCuentaClienteForratuc, registrar = registrarCobroForratuc,
+  imprimir = imprimirReciboForratuc, campoImputacion = "presupuesto", etiquetaComprobante = "Presupuesto",
+}) => {
   const [cobro, setCobro] = useState(() => ({
     cliente: clienteInicial, fecha: obtenerFechaHoy(), pagos: [pagoVacio()], observaciones: "",
   }));
@@ -49,12 +56,13 @@ const RegistrarPagoModal = ({ clientes, mediosPago, clienteInicial = "", onClose
   useEffect(() => {
     if (!cobro.cliente) return;
     let vigente = true;
-    obtenerCuentaClienteForratuc(cobro.cliente)
+    obtenerCuenta(cobro.cliente)
       .then((c) => vigente && setCuentaDe({
         cliente: cobro.cliente, saldo: c.saldo, pendientes: c.pendientes || [], saldoAFavor: c.saldoAFavor || 0,
       }))
       .catch(() => {});
     return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cobro.cliente]);
   const cuenta = cobro.cliente && cuentaDe?.cliente === cobro.cliente ? cuentaDe : null;
   const pendientes = useMemo(() => cuenta?.pendientes || [], [cuenta]);
@@ -90,28 +98,32 @@ const RegistrarPagoModal = ({ clientes, mediosPago, clienteInicial = "", onClose
     if (!(total > 0)) return Swal.fire("Falta el importe", "Cargá cuánto pagó.", "warning");
     if (aCuenta < 0) return Swal.fire("Se imputa de más", `Los comprobantes elegidos suman ${pesos(imputado)} y el pago es de ${pesos(total)}.`, "warning");
     const excedido = pendientes.find((p) => Number(reparto[p._id] || 0) > p.pendiente + 0.005);
-    if (excedido) return Swal.fire("Importe de más", `Al presupuesto ${excedido.numero} le faltan ${pesos(excedido.pendiente)}.`, "warning");
+    if (excedido) return Swal.fire("Importe de más", `Al ${etiquetaComprobante.toLowerCase()} ${excedido.numero} le faltan ${pesos(excedido.pendiente)}.`, "warning");
+    return enviar({
+      cliente: cobro.cliente,
+      fecha: cobro.fecha,
+      pagos: pagosParaEnviar(cobro.pagos, mediosPago),
+      imputaciones: Object.entries(reparto)
+        .filter(([, v]) => Number(v) > 0)
+        .map(([id, v]) => ({ [campoImputacion]: id, importe: Number(v) })),
+      observaciones: cobro.observaciones.trim() || undefined,
+    });
+  };
+
+  const enviar = async (datos) => {
     setSaving(true);
     try {
-      const recibo = await registrarCobroForratuc({
-        cliente: cobro.cliente,
-        fecha: cobro.fecha,
-        pagos: pagosParaEnviar(cobro.pagos, mediosPago),
-        imputaciones: Object.entries(reparto)
-          .filter(([, v]) => Number(v) > 0)
-          .map(([presupuesto, v]) => ({ presupuesto, importe: Number(v) })),
-        observaciones: cobro.observaciones.trim() || undefined,
-      });
+      const recibo = await registrar(datos);
       const cli = clientes.find((c) => c._id === cobro.cliente);
-      imprimirReciboForratuc(recibo, { medios: mediosPago, cliente: cli });
+      imprimir(recibo, { medios: mediosPago, cliente: cli });
       const resumen = (recibo.imputaciones || []).length
         ? `Cancela ${recibo.imputaciones.map((i) => i.numero).join(", ")}${aCuenta > 0 ? ` y ${pesos(aCuenta)} a cuenta` : ""}.`
         : `${pesos(recibo.total)} a cuenta.`;
       Swal.fire({ icon: "success", title: `Recibo ${recibo.numero}`, html: `${resumen}<br/><span class="text-muted">Se abrió la impresión del recibo.</span>`, timer: 3500, showConfirmButton: false });
       onRegistrado?.(recibo);
     } catch (err) {
-      Swal.fire("Error", err.message || "No se pudo registrar el pago.", "error");
       setSaving(false);
+      Swal.fire("Error", err.message || "No se pudo registrar el pago.", "error");
     }
   };
 
@@ -165,7 +177,7 @@ const RegistrarPagoModal = ({ clientes, mediosPago, clienteInicial = "", onClose
                     <table className="table table-sm align-middle mb-1">
                       <thead className="table-light">
                         <tr>
-                          <th style={{ width: "2rem" }}></th><th>Presupuesto</th><th>Fecha</th>
+                          <th style={{ width: "2rem" }}></th><th>{etiquetaComprobante}</th><th>Fecha</th>
                           <th className="text-end">Total</th><th className="text-end">Pagado</th><th className="text-end">Pendiente</th>
                           <th className="text-end" style={{ width: "11rem" }}>Cancela</th>
                         </tr>

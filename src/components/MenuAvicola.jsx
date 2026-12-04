@@ -83,6 +83,21 @@ const MenuAvicola = ({ ctx, grupo }) => {
         </a>
       )}
 
+      {/* Cuentas corrientes (2026-12-03): saldos de clientes del sistema
+          anterior + cobros. ⚠️ Solo superadmin mientras se prueba. */}
+      {tienePermiso("avicola.cuentas-corrientes") && (
+        <a
+          href="#"
+          className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
+            isActive("/avicola/cuentas-corrientes") ? "text-white" : "text-white-50"
+          }`}
+          onClick={(e) => { e.preventDefault(); navigate("/avicola/cuentas-corrientes"); }}
+        >
+          <i className="bi bi-journal-text fs-5"></i>
+          <span>Cuentas corrientes</span>
+        </a>
+      )}
+
       {/* Envío de alimento — Trigotuc despacha a las granjas. Solo despacha
           administración. Desde el 2026-09-30 es un botón suelto: la recepción
           y los silos viven en Reproductoras (Silos), donde se recibe y se pesa. */}
