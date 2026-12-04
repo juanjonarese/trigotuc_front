@@ -5,7 +5,9 @@ import { obtenerFechaHoy } from "../../utils/dateUtils";
  * Cargar lo producido de una PLANILLA DE DOSIFICACIÓN (2026-11-21): una tanda.
  * Lo usa Producción (y la Planta). Los insumos salen por las BACHADAS hechas ×
  * kg por bachada de la fórmula (decisión del usuario):
- *   · en bolsa  → las bolsas que salieron, que entran al Depósito Producción;
+ *   · en bolsa  → las bolsas que salieron (vacío = las estima el back de las
+ *                 bachadas, 04/12); desde el 04/12 NO entran al stock del
+ *                 Depósito Producción, pedido del usuario: solo quedan en la planilla);
  *   · a granel  → solo las bachadas: queda LISTA PARA CARGAR; el camión se carga
  *                 después (a la noche) con el peso de la balanza (PlanillasProduccion).
  * Desde el 02/12 (pedido del usuario: "que solo pongan las cantidades") no
@@ -31,7 +33,8 @@ const CargaPlanillaModal = ({ orden, saving, onClose, onGuardar }) => {
     e.preventDefault();
     onGuardar({
       fecha: f.fecha, bachadas: bach, observaciones: f.observaciones,
-      ...(granel ? {} : { bolsas: Number(f.bolsas) }),
+      // Vacío = las estima el back de las bachadas (04/12).
+      ...(granel || f.bolsas === "" ? {} : { bolsas: Number(f.bolsas) }),
     });
   };
 
@@ -68,11 +71,12 @@ const CargaPlanillaModal = ({ orden, saving, onClose, onGuardar }) => {
                   </div>
                 ) : (
                   <div className="col-12 col-md-6">
-                    <label className="form-label fw-semibold small mb-1">Bolsas que salieron</label>
-                    <input type="number" min="1" step="1" className="form-control" value={f.bolsas} required autoFocus
+                    <label className="form-label fw-semibold small mb-1">Bolsas que salieron <span className="text-muted fw-normal">(si no se sabe, dejalo vacío)</span></label>
+                    <input type="number" min="1" step="1" className="form-control" value={f.bolsas} autoFocus
+                      placeholder={bolsasEsperadas != null ? `${fmt(bolsasEsperadas, 0)} (estimadas)` : ""}
                       onChange={(e) => set({ bolsas: e.target.value })} />
                     <div className="form-text">
-                      {fmt(kgTeorico)} kg ≈ {fmt(bolsasEsperadas, 0)} bolsas de {fmt(orden.kgPorBolsa)} kg. Entran al Depósito Producción.
+                      {fmt(kgTeorico)} kg ≈ {fmt(bolsasEsperadas, 0)} bolsas de {fmt(orden.kgPorBolsa)} kg. Vacío = se anotan las estimadas. Por ahora las bolsas no entran al stock del depósito (solo quedan anotadas en la planilla).
                     </div>
                   </div>
                 )}

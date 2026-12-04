@@ -1,5 +1,5 @@
 import React from "react";
-import { tienePermiso, esSuperadmin } from "../utils/permisos";
+import { tienePermiso } from "../utils/permisos";
 
 // Menú de Trigotuc Avícola: Panel, Proyección, Salida Mostrador, Envío de
 // alimento y las secciones Reproductoras, Granja y Frigorífico. Lo elige
@@ -331,8 +331,8 @@ const MenuAvicola = ({ ctx, grupo }) => {
               </a>
             )}
             {/* 3b — Silos de la Granja (2026-11-21): Cañete y Los Pinos reciben acá el
-                granel de la Planta de alimento. En desarrollo: solo superadmin. */}
-            {esSuperadmin() && ( /* en desarrollo: solo superadmin, aunque el rol tenga el permiso */
+                granel de la Planta de alimento. Liberado el 2026-12-04 (por permiso). */}
+            {tienePermiso("granja.silos") && (
               <a
                 href="#"
                 className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/granja/silos") ? "text-white" : "text-white-50"}`}

@@ -56,7 +56,7 @@ const PlanillasProduccion = () => {
       Swal.fire({
         icon: "success",
         title: granel ? "Listo para cargar" : "Bolsas cargadas",
-        text: granel ? "Cuando cargue el camión, tocá \"Cargar camión\" y poné el peso de la balanza." : "Entraron al Depósito Producción, listas para que Forratuc las pida.",
+        text: granel ? "Cuando cargue el camión, tocá \"Cargar camión\" y poné el peso de la balanza." : "Quedaron anotadas en la planilla (por ahora no entran al stock del depósito).",
       });
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo cargar.", "error");
