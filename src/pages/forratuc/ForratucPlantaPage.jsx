@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate, Navigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { tienePermiso } from "../../utils/permisos";
 import Swal from "sweetalert2";
 import Layout from "../../components/Layout";
 import { formatearFechaLocal, obtenerFechaHoy } from "../../utils/dateUtils";
@@ -12,6 +13,9 @@ import {
   ingresarRemitoMateriaPrima,
   editarRemitoMateriaPrima,
   anularRemitoMateriaPrima,
+  obtenerAjustesMateriaPrima,
+  ajustarStockMateriaPrima,
+  anularAjusteMateriaPrima,
   obtenerFormulas,
   guardarFormula,
   obtenerCodigoPropuestoBolsa,
@@ -113,17 +117,20 @@ const ForratucPlantaPage = () => {
   const [formulas, setFormulas] = useState([]);
   const [ordenes, setOrdenes] = useState([]);
   const [remitosMP, setRemitosMP] = useState([]);
+  const [ajustesMP, setAjustesMP] = useState([]);
+  const puedeAjustar = tienePermiso("forratuc.planta.ajustar-insumos");
   const [modal, setModal] = useState(null); // { tipo, ...datos }
   const [saving, setSaving] = useState(false);
   const [abierta, setAbierta] = useState(null); // orden con las tandas a la vista
 
   const cargar = useCallback(async () => {
     try {
-      const [cs, mps, fs, os, rs] = await Promise.all([
+      const [cs, mps, fs, os, rs, ajs] = await Promise.all([
         obtenerConstantesPlanta(), obtenerMateriasPrimas(), obtenerFormulas(),
-        obtenerOrdenesElaboracion(), obtenerRemitosMateriaPrima(),
+        obtenerOrdenesElaboracion(), obtenerRemitosMateriaPrima(), obtenerAjustesMateriaPrima(),
       ]);
       setRemitosMP(rs);
+      setAjustesMP(ajs);
       setConstantes(cs);
       setMaterias(mps);
       setFormulas(fs);
@@ -424,9 +431,18 @@ const ForratucPlantaPage = () => {
                 <div className="card-body">
                   <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div></div>
+                    <div className="d-flex gap-2">
+                    {/* Ajuste de stock (2026-12-04): con su permiso (admin por defecto). */}
+                    {puedeAjustar && (
+                      <button className="btn btn-outline-warning btn-sm"
+                        onClick={() => setModal({ tipo: "ajusteMP", fecha: obtenerFechaHoy(), motivo: "conteo", observaciones: "", contado: {}, filtro: "" })}>
+                        <i className="bi bi-sliders me-1"></i>Ajustar stock
+                      </button>
+                    )}
                     <button className="btn btn-outline-primary btn-sm" onClick={() => setModal({ tipo: "mp", _id: null, codigo: "", nombre: "", activo: true })}>
                       <i className="bi bi-plus-lg me-1"></i>Nuevo insumo
                     </button>
+                    </div>
                   </div>
                   <table className="table table-sm table-hover align-middle">
                     <thead><tr><th>Código</th><th>Nombre</th><th className="text-end">Stock</th><th></th></tr></thead>
@@ -456,6 +472,34 @@ const ForratucPlantaPage = () => {
                       ))}
                     </tbody>
                   </table>
+                  {ajustesMP.length > 0 && (
+                    <details className="mt-3">
+                      <summary className="fw-semibold small">Ajustes de stock ({ajustesMP.length})</summary>
+                      <table className="table table-sm small align-middle mt-2 mb-0">
+                        <thead><tr><th>N°</th><th>Fecha</th><th>Motivo</th><th>Insumos</th><th>Usuario</th><th></th></tr></thead>
+                        <tbody>
+                          {ajustesMP.map((a) => (
+                            <tr key={a.numero} className={a.anulado ? "text-muted text-decoration-line-through" : ""}>
+                              <td className="fw-semibold text-nowrap">{a.numero}</td>
+                              <td className="text-nowrap">{formatearFechaLocal(fechaInput(a.fecha) + "T12:00:00.000Z")}</td>
+                              <td>{a.motivoEtiqueta}{a.observaciones && <span className="text-muted"> · {a.observaciones}</span>}</td>
+                              <td>{a.lineas.map((l) => `${l.codigo} ${l.diferencia > 0 ? "+" : ""}${fmt(l.diferencia, 2)} kg`).join(" · ")}</td>
+                              <td>{a.registradoPor || "—"}</td>
+                              <td className="text-end">
+                                {a.anulado ? <span className="badge bg-secondary">Anulado</span> : puedeAjustar && (
+                                  <button className="btn btn-sm btn-outline-danger" title="Anular ajuste"
+                                    onClick={() => confirmar(`¿Anular el ajuste ${a.numero}?`, "El stock de esos insumos vuelve a como estaba antes del ajuste.",
+                                      () => anularAjusteMateriaPrima(a.numero), "Ajuste anulado")}>
+                                    <i className="bi bi-x-lg"></i>
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </details>
+                  )}
                 </div>
               </div>
             )}
@@ -951,6 +995,68 @@ const ForratucPlantaPage = () => {
           );
         })()}
 
+        {modal?.tipo === "ajusteMP" && (() => {
+          // Se carga lo CONTADO; el back hace la diferencia contra el stock. Vacío = sin cambio.
+          const visibles = materias.filter((m) => m.activo || m.kg !== 0)
+            .filter((m) => !modal.filtro || `${m.codigo} ${m.nombre}`.toLowerCase().includes(modal.filtro.toLowerCase()));
+          const conDato = materias.filter((m) => modal.contado[m._id] !== undefined && modal.contado[m._id] !== "");
+          const cambios = conDato.filter((m) => Math.abs(Number(modal.contado[m._id]) - m.kg) >= 0.01).length;
+          return (
+            <Modal titulo="Ajustar stock de insumos" ancho="modal-lg" saving={saving} textoOk={`Ajustar ${cambios || ""} insumo${cambios === 1 ? "" : "s"}`}
+              onClose={() => setModal(null)}
+              onSubmit={(e) => {
+                e.preventDefault();
+                hacer(() => ajustarStockMateriaPrima({
+                  fecha: modal.fecha, motivo: modal.motivo, observaciones: modal.observaciones,
+                  lineas: conDato.map((m) => ({ materiaPrima: m._id, kgReal: Number(modal.contado[m._id]) })),
+                }), "Stock ajustado");
+              }}>
+              <div className="row g-2 mb-2">
+                <div className="col-sm-3">
+                  <label className="form-label fw-semibold small mb-1">Fecha</label>
+                  <input type="date" className="form-control form-control-sm" max={obtenerFechaHoy()} value={modal.fecha} required onChange={(e) => set({ fecha: e.target.value })} />
+                </div>
+                <div className="col-sm-4">
+                  <label className="form-label fw-semibold small mb-1">Motivo</label>
+                  <select className="form-select form-select-sm" value={modal.motivo} onChange={(e) => set({ motivo: e.target.value })}>
+                    {(constantes?.motivosAjusteMP || []).map((m) => <option key={m.key} value={m.key}>{m.etiqueta}</option>)}
+                  </select>
+                </div>
+                <div className="col-sm-5">
+                  <label className="form-label fw-semibold small mb-1">Observaciones{modal.motivo === "otro" && " *"}</label>
+                  <input className="form-control form-control-sm" value={modal.observaciones} required={modal.motivo === "otro"} onChange={(e) => set({ observaciones: e.target.value })} />
+                </div>
+              </div>
+              <div className="small text-muted mb-2">Poné los <strong>kg que hay de verdad</strong> en los insumos a corregir; los que dejes vacíos no cambian.</div>
+              <input className="form-control form-control-sm mb-2" placeholder="Buscar insumo…" value={modal.filtro} onChange={(e) => set({ filtro: e.target.value })} />
+              <div style={{ maxHeight: "50vh", overflowY: "auto" }}>
+                <table className="table table-sm small align-middle mb-0">
+                  <thead className="sticky-top bg-white"><tr><th>Insumo</th><th className="text-end">Stock</th><th style={{ width: 140 }}>Contado (kg)</th><th className="text-end">Diferencia</th></tr></thead>
+                  <tbody>
+                    {visibles.map((m) => {
+                      const v = modal.contado[m._id];
+                      const dif = v === undefined || v === "" ? null : Number(v) - m.kg;
+                      return (
+                        <tr key={m._id}>
+                          <td><span className="fw-semibold">{m.codigo}</span> {m.nombre}</td>
+                          <td className={`text-end ${m.kg < 0 ? "text-danger" : ""}`}>{fmt(m.kg, 2)}</td>
+                          <td>
+                            <input type="number" min="0" step="0.01" className="form-control form-control-sm" value={v ?? ""}
+                              onChange={(e) => set({ contado: { ...modal.contado, [m._id]: e.target.value } })} />
+                          </td>
+                          <td className={`text-end ${dif == null || Math.abs(dif) < 0.01 ? "text-muted" : dif < 0 ? "text-danger" : "text-success"}`}>
+                            {dif == null ? "" : `${dif > 0 ? "+" : ""}${fmt(dif, 2)}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Modal>
+          );
+        })()}
+
         {modal?.tipo === "movsMP" && (
           <Modal titulo={`${modal.mp.codigo} · ${modal.mp.nombre}`} ancho="modal-lg" onClose={() => setModal(null)}>
             {modal.movs.length === 0 ? (
@@ -977,11 +1083,6 @@ const ForratucPlantaPage = () => {
   );
 };
 
-// Forratuc se liberó el 2026-11-11 sin la Planta: solo el superadmin (el back
-// también la corta con esSuperAdmin). El resto vuelve al inicio de Forratuc.
-const ForratucPlantaSoloSuperadmin = () =>
-  localStorage.getItem("rolUsuario") === "superadmin"
-    ? <ForratucPlantaPage />
-    : <Navigate to="/forratuc" replace />;
-
-export default ForratucPlantaSoloSuperadmin;
+// Liberada el 2026-12-04 (pedido del usuario): la entrada la corta ProtectedRoute
+// por el permiso forratuc.planta (admin por defecto), como las demás pantallas.
+export default ForratucPlantaPage;

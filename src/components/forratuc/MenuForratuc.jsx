@@ -21,7 +21,7 @@ const ITEMS = [
   { ruta: "/forratuc/listas-precios", icono: "bi-tags", texto: "Listas de precios", permiso: "forratuc.listas-precios" },
   { ruta: "/forratuc/productos", icono: "bi-upc", texto: "Productos", permiso: "forratuc.productos" },
   // Planta de alimento (2026-11-04): materia prima, fórmulas, elaboración y envíos.
-  // Solo superadmin: Forratuc se liberó el 2026-11-11 sin la Planta.
+  // Liberada al admin el 2026-12-04 (por permiso).
   { ruta: "/forratuc/planta", icono: "bi-gear-wide-connected", texto: "Planta de alimento", permiso: "forratuc.planta" },
   // Producción de la forrajería (2026-11-19, en desarrollo): depósito, órdenes
   // de carga y dosificación. La ven el superadmin y el rol `produccion`.

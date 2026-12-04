@@ -546,6 +546,10 @@ export const obtenerRemitosMateriaPrima = () => _planta("/materias-primas/remito
 export const ingresarRemitoMateriaPrima = (data) => _planta("/materias-primas/remitos", { method: "POST", body: data });
 export const editarRemitoMateriaPrima = (id, data) => _planta(`/materias-primas/remitos/${id}`, { method: "PUT", body: data });
 export const anularRemitoMateriaPrima =(id) => _planta(`/materias-primas/remitos/${id}/anular`, { method: "PATCH" });
+// Ajuste de stock de insumos (2026-12-04): se manda lo contado de cada insumo.
+export const obtenerAjustesMateriaPrima = () => _planta("/materias-primas/ajustes");
+export const ajustarStockMateriaPrima = (data) => _planta("/materias-primas/ajustes", { method: "POST", body: data });
+export const anularAjusteMateriaPrima = (numero) => _planta(`/materias-primas/ajustes/${encodeURIComponent(numero)}/anular`, { method: "PATCH" });
 export const obtenerFormulas = () => _planta("/formulas");
 // Una por alimento (la receta): { ingredientes: [{ materiaPrima, porcentaje }], observaciones }
 export const guardarFormula = (alimento, data) => _planta(`/formulas/${alimento}`, { method: "PUT", body: data });
