@@ -101,6 +101,18 @@ export const imprimirOrdenCargaPollitos = (orden) =>
     hojaA4(`Orden de carga ${escapeHtml(orden.numero || "")}`, copia(orden, "ORIGINAL") + copia(orden, "DUPLICADO"))
   );
 
+// Las órdenes de un camión (2026-12-06): una hoja por cliente, cada una con
+// ORIGINAL y DUPLICADO, en un solo documento.
+export const imprimirOrdenesCargaPollitos = (ordenes) =>
+  imprimirHtml(
+    hojaA4(
+      "Órdenes de carga",
+      ordenes
+        .map((o, i) => `<div style="${i < ordenes.length - 1 ? "page-break-after: always;" : ""}">${copia(o, "ORIGINAL")}${copia(o, "DUPLICADO")}</div>`)
+        .join("")
+    )
+  );
+
 /**
  * Orden de carga de pollitos A GRANJA PROPIA (2026-12-02, pedido de
  * administración: "no tengo cómo darle una orden a los chicos de incubadora").

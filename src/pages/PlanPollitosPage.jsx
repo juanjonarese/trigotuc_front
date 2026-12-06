@@ -37,6 +37,10 @@ import {
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
 import { imprimirOrdenCargaPollitos, imprimirOrdenCargaGranja } from "../utils/imprimirOrdenCargaPollitos";
+import CamionPollitosModal from "../components/CamionPollitosModal";
+
+// Lo nuevo, solo el superadmin (2026-12-06): emitir desde el pase a nacedora y el camión.
+const esSuperadmin = () => localStorage.getItem("rolUsuario") === "superadmin";
 
 // Orden de carga de lo "a engorde" que sale a una granja propia (02/12): la que
 // se le da a la incubadora para cargar.
@@ -372,7 +376,7 @@ const BloqueCarga = ({ fila, onMover, onEliminar }) => {
   );
 };
 
-const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGranja, onBorrar, onPasar, onAgregada, onMover, onEliminarCarga }) => {
+const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGranja, onBorrar, onPasar, onAgregada, onMover, onEliminarCarga, onCamion }) => {
   const [form, setForm] = useState(FORM_VACIO);
   const [saving, setSaving] = useState(false);
   // La línea que se está pasando a otra carga, y a cuál.
@@ -555,6 +559,18 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                 </div>
               )}
 
+              {/* Camión (2026-12-06, en desarrollo: solo superadmin): las órdenes de
+                  varios clientes de esta carga juntas, desde el pase a nacedora. */}
+              {esSuperadmin() && fila.pasoANacedora && onCamion &&
+                fila.lineas.some((l) => l.destino === "cliente" && !l.orden && !l.proyectada && l.estado === "reservada") && (
+                <div className="d-flex justify-content-end mb-2">
+                  <button type="button" className="btn btn-success btn-sm" onClick={() => onCamion(fila)}>
+                    <i className="bi bi-truck me-1"></i>Emitir órdenes / camión
+                    <span className="badge bg-warning text-dark ms-2">En desarrollo</span>
+                  </button>
+                </div>
+              )}
+
               {fila.lineas.length > 0 ? (
                 <div className="table-responsive mb-3">
                   <table className="table table-sm align-middle mb-0">
@@ -569,8 +585,10 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                     <tbody>
                       {fila.lineas.map((l) => {
                         const esGranja = l.destino === "granja";
+                        // Desde el 06/12 el superadmin emite ya desde el pase a nacedora.
                         const puedeEmitir =
-                          !esGranja && !l.orden && fila.nacio && l.estado !== "cancelada";
+                          !esGranja && !l.orden && l.estado !== "cancelada" && !l.proyectada &&
+                          (fila.nacio || (esSuperadmin() && fila.pasoANacedora));
                         // Lo "a engorde" de una carga nacida se manda a la granja
                         // desde acá (2026-10-21), una sola vez.
                         const puedeEnviarGranja =
@@ -1230,6 +1248,10 @@ const PlanPollitosPage = () => {
     () => (abierta ? filas.find((f) => f.clave === abierta) || null : null),
     [abierta, filas]
   );
+
+  // El camión que se está armando (la clave de la carga; se relee del plan).
+  const [camion, setCamion] = useState(null);
+  const camionFila = useMemo(() => (camion ? filas.find((f) => f.clave === camion) || null : null), [camion, filas]);
 
   const emitirOrden = async (fila, linea) => {
     const { isConfirmed } = await Swal.fire({
@@ -1924,6 +1946,14 @@ const PlanPollitosPage = () => {
           onAgregada={() => cargar({ silencioso: true })}
           onMover={moverCarga}
           onEliminarCarga={eliminarCarga}
+          onCamion={(f) => setCamion(f.clave)}
+        />
+      )}
+      {camionFila && (
+        <CamionPollitosModal
+          fila={camionFila}
+          onCerrar={() => setCamion(null)}
+          onEmitido={() => cargar({ silencioso: true })}
         />
       )}
       {informeClientes && <InformeClientesPlan filas={filas} onClose={() => setInformeClientes(false)} />}

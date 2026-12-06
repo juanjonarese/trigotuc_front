@@ -6,6 +6,7 @@ import { pagoVacio, pagosParaEnviar, sumaPagos } from "../../utils/forratuc/pago
 import { obtenerFechaHoy, formatearFechaLocal } from "../../utils/dateUtils";
 import { imprimirReciboForratuc } from "../../utils/forratuc/imprimirForratuc";
 import { obtenerCuentaClienteForratuc, registrarCobroForratuc } from "../../services/api";
+import { manejarAutorizacion } from "../../utils/forratuc/autorizacionForratuc";
 
 const pesos = (n) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(Number(n || 0));
@@ -110,6 +111,8 @@ const RegistrarPagoModal = ({
     });
   };
 
+  // Con fecha anterior a hoy, Forratuc pide autorización (2026-12-04): el
+  // superadmin confirma y se reintenta; los demás la piden.
   const enviar = async (datos) => {
     setSaving(true);
     try {
@@ -123,6 +126,7 @@ const RegistrarPagoModal = ({
       onRegistrado?.(recibo);
     } catch (err) {
       setSaving(false);
+      if (registrar === registrarCobroForratuc && await manejarAutorizacion(err, (extra) => enviar({ ...datos, ...extra }))) return;
       Swal.fire("Error", err.message || "No se pudo registrar el pago.", "error");
     }
   };
@@ -153,6 +157,9 @@ const RegistrarPagoModal = ({
                   <label className="form-label fw-semibold small mb-1">Fecha</label>
                   <input type="date" className="form-control" value={cobro.fecha}
                     onChange={(e) => setCobro((c) => ({ ...c, fecha: e.target.value }))} />
+                  {registrar === registrarCobroForratuc && cobro.fecha < obtenerFechaHoy() && (
+                    <div className="form-text text-warning-emphasis">Fecha anterior a hoy: necesita autorización del superadmin.</div>
+                  )}
                 </div>
               </div>
 

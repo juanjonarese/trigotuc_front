@@ -30,6 +30,8 @@ import {
 } from "../../services/api";
 import { esConsumidorFinal } from "../../utils/clientes";
 import SolicitudesEdicionPresupuesto from "../../components/forratuc/SolicitudesEdicionPresupuesto";
+import AutorizacionesForratuc from "../../components/forratuc/AutorizacionesForratuc";
+import { manejarAutorizacion } from "../../utils/forratuc/autorizacionForratuc";
 import CobroQrModal from "../../components/forratuc/CobroQrModal";
 
 /**
@@ -378,7 +380,11 @@ const ForratucPresupuestosPage = () => {
     if (formaPago !== "cuenta_corriente" || modoCliente !== "padron" || !clienteId) return;
     let vigente = true;
     obtenerCuentaClienteForratuc(clienteId)
-      .then((c) => vigente && setSaldoCliente({ saldo: c.saldo, tope: c.tope ?? null }))
+      .then((c) => vigente && setSaldoCliente({
+        saldo: c.saldo, tope: c.tope ?? null,
+        // Mora (2026-12-04): lo vencido hace más de 7 días bloquea la cuenta corriente.
+        enMora: (c.pendientes || []).filter((p) => p.diasAtraso != null && p.diasAtraso > 7),
+      }))
       .catch(() => {});
     return () => { vigente = false; };
   }, [formaPago, modoCliente, clienteId]);
@@ -661,10 +667,8 @@ const ForratucPresupuestosPage = () => {
       return Swal.fire("Cuenta corriente", "La cuenta corriente es solo para clientes del padrón.", "warning");
     if (formaPago === "cuenta_corriente" && clienteSinCuenta)
       return Swal.fire("Cuenta corriente", `${clienteElegido.razonSocial} es consumidor final: compra al contado.`, "warning");
-    // El back lo controla igual (2026-11-12).
-    if (superaTope)
-      return Swal.fire("Pasa el tope de cuenta corriente",
-        `El tope es ${pesos(saldoCliente.tope)}, ya debe ${pesos(deudaCliente)} y le quedan ${pesos(Math.max(0, saldoCliente.tope - deudaCliente))}. Que pague antes o que se cobre al contado.`, "error");
+    // El tope y la mora los controla el back (2026-12-04): bloqueado, se emite
+    // solo con autorización del superadmin (manejarAutorizacion, más abajo).
     if (formaPago === "combinado") {
       if (!(Number(importeEfectivo) > 0) || !(Number(importeMP) > 0))
         return Swal.fire("Pago combinado", "Poné cuánto paga en efectivo y cuánto por Mercado Pago.", "warning");
@@ -702,6 +706,12 @@ const ForratucPresupuestosPage = () => {
     };
     if (editando) return guardarEdicion(datos);
 
+    return enviarPresupuesto(datos);
+  };
+
+  // Emitir de verdad. Si el cliente está bloqueado (mora o tope), el superadmin
+  // confirma y se reintenta con `autorizar`; los demás piden la autorización.
+  const enviarPresupuesto = async (datos) => {
     setSaving(true);
     try {
       const presupuesto = await crearPresupuestoForratuc(datos);
@@ -719,6 +729,8 @@ const ForratucPresupuestosPage = () => {
         showConfirmButton: false,
       });
     } catch (err) {
+      setSaving(false);
+      if (await manejarAutorizacion(err, (extra) => enviarPresupuesto({ ...datos, ...extra }))) return;
       Swal.fire("Error", err.message || "No se pudo emitir el presupuesto.", "error");
     } finally {
       setSaving(false);
@@ -915,7 +927,7 @@ const ForratucPresupuestosPage = () => {
         {cajaAbierta === false && (
           <div className="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2">
             <i className="bi bi-lock"></i>
-            <span>Tu caja está cerrada: para emitir presupuestos tenés que abrirla.</span>
+            <span>Tu caja está cerrada: para emitir presupuestos de contado tenés que abrirla (en cuenta corriente no hace falta).</span>
             <button className="btn btn-sm btn-warning ms-auto" onClick={() => navigate("/forratuc/caja")}>
               <i className="bi bi-unlock me-1"></i>Abrir caja
             </button>
@@ -932,6 +944,7 @@ const ForratucPresupuestosPage = () => {
         )}
 
         {/* ══════════ PEDIDOS DE EDICIÓN (2026-11-12) ══════════ */}
+        <AutorizacionesForratuc tipo="venta_bloqueada" />
         <SolicitudesEdicionPresupuesto solicitudes={solicitudes} esSuperadmin={esSuperadmin}
           mediosPago={constantes?.mediosHistoricos || mediosPago} depositos={depositos}
           onAprobar={aprobarSolicitud} onRechazar={rechazarSolicitud} onCancelar={cancelarSolicitud} />
@@ -1221,7 +1234,7 @@ const ForratucPresupuestosPage = () => {
                       )}
                     </div>
                   ) : (
-                    <div className={`alert ${superaTope ? "alert-danger" : "alert-warning"} py-2 small mb-0`}>
+                    <div className={`alert ${superaTope || saldoCliente?.enMora?.length ? "alert-danger" : "alert-warning"} py-2 small mb-0`}>
                       <i className="bi bi-journal-text me-1"></i>
                       Va a la <strong>cuenta corriente</strong> del cliente: {pesos(total)} al debe.
                       {deudaCliente != null && (
@@ -1233,9 +1246,17 @@ const ForratucPresupuestosPage = () => {
                         <div className="mt-1">
                           <i className="bi bi-shield-lock me-1"></i>
                           Tope <strong>{pesos(saldoCliente.tope)}</strong> · le quedan <strong>{pesos(Math.max(0, saldoCliente.tope - deudaCliente))}</strong>.
-                          {superaTope && <strong className="ms-1">Este presupuesto pasa el tope: que pague antes o que se cobre al contado.</strong>}
+                          {superaTope && <strong className="ms-1">Este presupuesto pasa el tope: necesita autorización del superadmin.</strong>}
                         </div>
                       ))}
+                      {saldoCliente?.enMora?.length > 0 && (
+                        <div className="mt-1 text-danger fw-semibold">
+                          <i className="bi bi-exclamation-octagon me-1"></i>
+                          Cliente bloqueado: tiene {saldoCliente.enMora.length === 1 ? "un comprobante vencido" : `${saldoCliente.enMora.length} comprobantes vencidos`} hace
+                          más de 7 días ({saldoCliente.enMora.map((p) => `${p.numero}: ${p.diasAtraso} días`).join(", ")}). Para venderle en
+                          cuenta corriente hace falta la autorización del superadmin.
+                        </div>
+                      )}
                       {!clienteId && " Elegí el cliente del padrón."}
                     </div>
                   )}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { obtenerSolicitudesEdicionForratuc } from "../../services/api";
+import { obtenerSolicitudesEdicionForratuc, obtenerAutorizacionesForratuc } from "../../services/api";
 import { tienePermiso } from "../../utils/permisos";
 
 // Menú de Forratuc (local de venta al público, en desarrollo). Orden pedido por
@@ -16,8 +16,14 @@ const ITEMS = [
   { ruta: "/forratuc/pedidos-produccion", icono: "bi-cart-check", texto: "Pedidos a Producción", permiso: "forratuc.pedidos-produccion" },
   // Órdenes de carga de alimento (2026-11-30, en desarrollo: solo superadmin).
   { ruta: "/forratuc/ordenes-carga", icono: "bi-truck", texto: "Órdenes de carga", permiso: "forratuc.ordenes-carga" },
+  // Reparto en camión (2026-12-06, en desarrollo: solo superadmin).
+  { ruta: "/forratuc/repartos", icono: "bi-signpost-split", texto: "Reparto en camión", permiso: "forratuc.repartos" },
   { ruta: "/forratuc/cuentas-corrientes", icono: "bi-journal-text", texto: "Cuentas corrientes", permiso: "forratuc.cuentas-corrientes" },
-  { ruta: "/forratuc/pagos", icono: "bi-cash-coin", texto: "Pagos", permiso: "forratuc.pagos" },
+  // "Pagos" pasó a llamarse Cobranza el 2026-12-04 (observación del cliente).
+  { ruta: "/forratuc/cobranza", icono: "bi-cash-coin", texto: "Cobranza", permiso: "forratuc.pagos" },
+  // Clientes en mora y análisis de clientes (2026-12-04, en desarrollo: solo superadmin).
+  { ruta: "/forratuc/mora", icono: "bi-exclamation-octagon", texto: "Clientes en mora", permiso: "forratuc.mora" },
+  { ruta: "/forratuc/clientes", icono: "bi-people", texto: "Análisis de clientes", permiso: "forratuc.analisis-clientes" },
   { ruta: "/forratuc/listas-precios", icono: "bi-tags", texto: "Listas de precios", permiso: "forratuc.listas-precios" },
   { ruta: "/forratuc/productos", icono: "bi-upc", texto: "Productos", permiso: "forratuc.productos" },
   // Planta de alimento (2026-11-04): materia prima, fórmulas, elaboración y envíos.
@@ -34,13 +40,24 @@ const MenuForratuc = ({ ctx, grupo }) => {
   // el número al lado de "Presupuestos", por si no tiene las notificaciones prendidas.
   const esSuperadmin = localStorage.getItem("rolUsuario") === "superadmin";
   const [pedidos, setPedidos] = useState(0);
+  // Pedidos de autorización (2026-12-04): ventas bloqueadas y cobros con fecha vieja.
+  const [autorizaciones, setAutorizaciones] = useState({});
   useEffect(() => {
     if (!esSuperadmin) return undefined;
     let vigente = true;
-    const leer = () =>
+    const leer = () => {
       obtenerSolicitudesEdicionForratuc("pendiente")
         .then((l) => vigente && setPedidos(Array.isArray(l) ? l.length : 0))
         .catch(() => {});
+      obtenerAutorizacionesForratuc("pendiente")
+        .then((l) => {
+          if (!vigente || !Array.isArray(l)) return;
+          const n = {};
+          for (const a of l) n[a.tipo] = (n[a.tipo] || 0) + 1;
+          setAutorizaciones(n);
+        })
+        .catch(() => {});
+    };
     leer();
     const t = setInterval(leer, 60000);
     return () => { vigente = false; clearInterval(t); };
@@ -72,8 +89,15 @@ const MenuForratuc = ({ ctx, grupo }) => {
             >
               <i className={`bi ${it.icono} fs-5`}></i>
               <span>{it.texto}</span>
-              {it.ruta === "/forratuc/mostrador" && pedidos > 0 && (
-                <span className="badge rounded-pill bg-warning text-dark ms-auto" title="Pedidos de edición para autorizar">{pedidos}</span>
+              {it.ruta === "/forratuc/mostrador" && pedidos + (autorizaciones.venta_bloqueada || 0) > 0 && (
+                <span className="badge rounded-pill bg-warning text-dark ms-auto" title="Pedidos de edición o de autorización">
+                  {pedidos + (autorizaciones.venta_bloqueada || 0)}
+                </span>
+              )}
+              {it.ruta === "/forratuc/cobranza" && autorizaciones.cobro_fecha_anterior > 0 && (
+                <span className="badge rounded-pill bg-warning text-dark ms-auto" title="Cobros con fecha anterior para autorizar">
+                  {autorizaciones.cobro_fecha_anterior}
+                </span>
               )}
             </a>
           ))}

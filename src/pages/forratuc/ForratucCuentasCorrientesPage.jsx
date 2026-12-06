@@ -7,6 +7,8 @@ import { formatearFechaLocal } from "../../utils/dateUtils";
 import { escapeHtml } from "../../utils/escapeHtml";
 import { clienteDeEmpresa } from "../../utils/empresas";
 import { imprimirPresupuestoForratuc, imprimirReciboForratuc } from "../../utils/forratuc/imprimirForratuc";
+import { imprimirResumenCuenta, movimientosDelPeriodo } from "../../utils/forratuc/imprimirCuentaForratuc";
+import { exportarTablaExcel } from "../../utils/exportarExcel";
 import {
   obtenerClientes,
   obtenerConstantesPresupuesto,
@@ -41,6 +43,9 @@ const ForratucCuentasCorrientesPage = () => {
   const [cuenta, setCuenta] = useState(null);
   const [loadingCuenta, setLoadingCuenta] = useState(false);
   const [verAnulados, setVerAnulados] = useState(false);
+  // Resumen de cuenta (2026-12-04): período opcional de los movimientos.
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
 
   // Modal de cobro: null = cerrado; si no, el cliente con el que abre ("" = a elegir).
   const [cobroPara, setCobroPara] = useState(null);
@@ -143,6 +148,50 @@ const ForratucCuentasCorrientesPage = () => {
         {imp.length > 0 && <div className="text-muted">Cancela {imp.map((i) => `${i.numero} (${pesos(i.importe)})`).join(", ")}</div>}
       </>
     );
+  };
+
+  // Texto del detalle para el papel y el Excel (sin las etiquetas de pantalla).
+  const detalleTexto = (m) => {
+    if (m.tipo === "presupuesto") return (m.documento.lineas || []).map((l) => l.descripcion).join(" · ");
+    const medios = (m.documento.pagos || []).map((p) => mediosPago.find((x) => x.key === p.medio)?.etiqueta || p.medio).join(" + ");
+    const imp = (m.documento.imputaciones || []).map((i) => i.numero).join(", ");
+    return imp ? `${medios} — cancela ${imp}` : medios;
+  };
+
+  const resumen = (modo) => imprimirResumenCuenta(cuenta, { modo, desde, hasta, detalle: detalleTexto });
+
+  const excelResumen = (modo) => {
+    const nombre = String(cuenta.cliente.razonSocial || "cliente").replace(/[^w]+/g, "_").slice(0, 30);
+    if (modo === "pendientes") {
+      return exportarTablaExcel({
+        filas: cuenta.pendientes || [],
+        nombreHoja: "Pendientes",
+        nombreArchivo: `pendientes_${nombre}`,
+        columnas: [
+          { header: "Fecha", valor: (p) => formatearFechaLocal(p.fecha) },
+          { header: "Comprobante", valor: (p) => p.numero },
+          { header: "Vence", valor: (p) => (p.vencimiento ? formatearFechaLocal(p.vencimiento) : "") },
+          { header: "Días de atraso", valor: (p) => (p.diasAtraso > 0 ? p.diasAtraso : 0) },
+          { header: "Importe", valor: (p) => p.total },
+          { header: "Pagado", valor: (p) => p.pagado },
+          { header: "Pendiente", valor: (p) => p.pendiente },
+        ],
+      }) || Swal.fire("Sin pendientes", "El cliente no tiene comprobantes pendientes.", "info");
+    }
+    const { movimientos } = movimientosDelPeriodo(cuenta, { desde, hasta });
+    return exportarTablaExcel({
+      filas: movimientos,
+      nombreHoja: "Movimientos",
+      nombreArchivo: `cuenta_${nombre}`,
+      columnas: [
+        { header: "Fecha", valor: (m) => formatearFechaLocal(m.fecha) },
+        { header: "Comprobante", valor: (m) => `${m.tipo === "presupuesto" ? "Presupuesto" : "Recibo"} ${m.numero}` },
+        { header: "Detalle", valor: detalleTexto },
+        { header: "Debe", valor: (m) => m.debe || 0 },
+        { header: "Haber", valor: (m) => m.haber || 0 },
+        { header: "Saldo", valor: (m) => m.saldo },
+      ],
+    }) || Swal.fire("Sin movimientos", "No hay movimientos en ese período.", "info");
   };
 
   const saldosFiltrados = useMemo(() => {
@@ -251,6 +300,57 @@ const ForratucCuentasCorrientesPage = () => {
                   </div>
                 </div>
               </div>
+
+              {/* Resumen de cuenta (2026-12-04): con los movimientos (del período, si
+                  se elige) o solo con los comprobantes pendientes; papel o Excel. */}
+              <div className="d-flex flex-wrap align-items-end gap-2 mb-3 p-2 bg-light rounded">
+                <div>
+                  <label className="form-label small mb-1">Desde</label>
+                  <input type="date" className="form-control form-control-sm" value={desde} onChange={(e) => setDesde(e.target.value)} />
+                </div>
+                <div>
+                  <label className="form-label small mb-1">Hasta</label>
+                  <input type="date" className="form-control form-control-sm" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+                </div>
+                <div className="small text-muted align-self-center">Período del resumen con movimientos (vacío = todo)</div>
+                <div className="ms-auto d-flex flex-wrap gap-2">
+                  <div className="btn-group btn-group-sm">
+                    <button className="btn btn-outline-dark" onClick={() => resumen("movimientos")}>
+                      <i className="bi bi-printer me-1"></i>Resumen con movimientos
+                    </button>
+                    <button className="btn btn-outline-success" title="Excel" onClick={() => excelResumen("movimientos")}>
+                      <i className="bi bi-file-earmark-excel"></i>
+                    </button>
+                  </div>
+                  <div className="btn-group btn-group-sm">
+                    <button className="btn btn-outline-dark" onClick={() => resumen("pendientes")}>
+                      <i className="bi bi-printer me-1"></i>Comprobantes pendientes
+                    </button>
+                    <button className="btn btn-outline-success" title="Excel" onClick={() => excelResumen("pendientes")}>
+                      <i className="bi bi-file-earmark-excel"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {cuenta.pendientes?.length > 0 && (
+                <div className="mb-3">
+                  <div className="fw-semibold small text-uppercase text-secondary mb-1">
+                    Comprobantes pendientes
+                    {cuenta.plazoPago != null
+                      ? <span className="text-muted text-lowercase fw-normal ms-2">(plazo de pago {cuenta.plazoPago} días)</span>
+                      : <span className="text-muted text-lowercase fw-normal ms-2">(sin plazo de pago cargado: no se controla la mora)</span>}
+                  </div>
+                  <div className="d-flex flex-wrap gap-2">
+                    {cuenta.pendientes.map((p) => (
+                      <span key={p._id} className={`badge border ${p.diasAtraso > 7 ? "bg-danger" : p.diasAtraso > 0 ? "bg-warning text-dark" : "bg-light text-dark"}`}>
+                        {p.numero} · {pesos(p.pendiente)}
+                        {p.vencimiento && <> · {p.diasAtraso > 0 ? `vencido hace ${p.diasAtraso} días` : `vence ${formatearFechaLocal(p.vencimiento)}`}</>}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {cuenta.movimientos.length === 0 ? (
                 <div className="text-muted text-center py-4">Sin movimientos.</div>

@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import Layout from "../../components/Layout";
 import RegistrarPagoModal from "../../components/forratuc/RegistrarPagoModal";
+import AutorizacionesForratuc from "../../components/forratuc/AutorizacionesForratuc";
+import { exportarTablaExcel } from "../../utils/exportarExcel";
 import { obtenerFechaHoy, formatearFechaLocal } from "../../utils/dateUtils";
 import { escapeHtml } from "../../utils/escapeHtml";
 import { clienteDeEmpresa } from "../../utils/empresas";
@@ -11,6 +13,7 @@ import {
   obtenerClientes,
   obtenerConstantesPresupuesto,
   obtenerCobrosForratuc,
+  obtenerRubrosCobranzaForratuc,
   anularCobroForratuc,
 } from "../../services/api";
 
@@ -19,6 +22,11 @@ import {
  * corriente en una página propia. Se registran con el mismo modal que Cuentas
  * corrientes (recibo REC-0001, a cuenta del saldo) y se listan por fecha, con
  * reimprimir y anular. El saldo no se toca acá: lo calcula el back.
+ *
+ * Desde el 2026-12-04 (observación del cliente) se llama COBRANZA y filtra por
+ * el usuario que cobró y por RUBRO: el rubro sale de lo que cancela cada cobro
+ * (cada importe imputado, repartido entre los rubros del presupuesto); lo no
+ * imputado es "A cuenta". La ruta es /forratuc/cobranza (la vieja redirige).
  */
 
 const pesos = (n) =>
@@ -35,6 +43,11 @@ const ForratucPagosPage = () => {
   const [desde, setDesde] = useState(primeroDelMes());
   const [hasta, setHasta] = useState(obtenerFechaHoy());
   const [registrando, setRegistrando] = useState(false);
+  const [rubros, setRubros] = useState([]);
+  const [rubro, setRubro] = useState("");
+  const [usuario, setUsuario] = useState("");
+  const [recargarAut, setRecargarAut] = useState(0);
+  const etiquetaRubro = (k) => rubros.find((r) => r.key === k)?.etiqueta || k;
 
   // Los del cobro (2026-11-06: + transferencia, cheque y e-cheq); también nombran los de los presupuestos.
   const mediosPago = constantes?.mediosCobro || constantes?.mediosPago || [];
@@ -43,7 +56,7 @@ const ForratucPagosPage = () => {
   const cargar = async () => {
     setLoading(true);
     try {
-      setCobros(await obtenerCobrosForratuc(desde, hasta));
+      setCobros(await obtenerCobrosForratuc(desde, hasta, { rubro }));
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudieron cargar los pagos.", "error");
     } finally {
@@ -51,10 +64,11 @@ const ForratucPagosPage = () => {
     }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { cargar(); }, [desde, hasta]);
+  useEffect(() => { cargar(); }, [desde, hasta, rubro]);
 
   useEffect(() => {
     obtenerConstantesPresupuesto().then(setConstantes).catch(() => {});
+    obtenerRubrosCobranzaForratuc().then(setRubros).catch(() => {});
     obtenerClientes()
       .then((cls) =>
         setClientes((Array.isArray(cls) ? cls : cls?.clientes || []).filter((c) => clienteDeEmpresa(c, "forratuc")).sort((a, b) =>
@@ -84,8 +98,34 @@ const ForratucPagosPage = () => {
     }
   };
 
-  const vigentes = cobros.filter((c) => c.estado !== "anulado");
-  const total = vigentes.reduce((a, c) => a + (c.total || 0), 0);
+  // El usuario se filtra acá: las opciones son los que cobraron en esas fechas.
+  const usuarios = [...new Map(cobros.filter((c) => c.registradoPor?._id)
+    .map((c) => [c.registradoPor._id, c.registradoPor.nombreUsuario])).entries()]
+    .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  const visibles = usuario ? cobros.filter((c) => c.registradoPor?._id === usuario) : cobros;
+  const vigentes = visibles.filter((c) => c.estado !== "anulado");
+  const importeDe = (c) => (rubro ? c.importeRubro || 0 : c.total || 0);
+  const total = vigentes.reduce((a, c) => a + importeDe(c), 0);
+  // Lo cobrado por rubro, de los vigentes.
+  const porRubro = new Map();
+  for (const c of vigentes) for (const r of c.rubros || []) if (!rubro || r.rubro === rubro) porRubro.set(r.rubro, (porRubro.get(r.rubro) || 0) + r.importe);
+
+  const excel = () => exportarTablaExcel({
+    filas: visibles,
+    nombreHoja: "Cobranza",
+    nombreArchivo: "cobranza_forratuc",
+    columnas: [
+      { header: "Fecha", valor: (c) => formatearFechaLocal(c.fecha) },
+      { header: "Recibo", valor: (c) => c.numero },
+      { header: "Estado", valor: (c) => (c.estado === "anulado" ? "Anulado" : "") },
+      { header: "Cliente", valor: (c) => c.cliente?.razonSocial || c.clienteNombre },
+      { header: "Cómo pagó", valor: (c) => (c.pagos || []).map((p) => etiquetaMedio(p.medio)).join(" + ") },
+      { header: "Rubros", valor: (c) => (c.rubros || []).map((r) => `${etiquetaRubro(r.rubro)} ${Math.round(r.importe * 100) / 100}`).join(" · ") },
+      ...(rubro ? [{ header: `Importe ${etiquetaRubro(rubro)}`, valor: (c) => c.importeRubro || 0 }] : []),
+      { header: "Importe", valor: (c) => c.total },
+      { header: "Registró", valor: (c) => c.registradoPor?.nombreUsuario || "" },
+    ],
+  });
 
   return (
     <Layout>
@@ -96,12 +136,17 @@ const ForratucPagosPage = () => {
           </button>
           <h1 className="h3 mb-0">
             <i className="bi bi-cash-coin me-2 text-secondary"></i>
-            Pagos
+            Cobranza
           </h1>
-          <button className="btn btn-success btn-sm ms-auto" onClick={() => setRegistrando(true)}>
-            <i className="bi bi-plus-lg me-1"></i>Registrar pago
+          <button className="btn btn-outline-success btn-sm ms-auto" onClick={excel} disabled={!visibles.length}>
+            <i className="bi bi-file-earmark-excel me-1"></i>Excel
+          </button>
+          <button className="btn btn-success btn-sm" onClick={() => setRegistrando(true)}>
+            <i className="bi bi-plus-lg me-1"></i>Registrar cobro
           </button>
         </div>
+
+        <AutorizacionesForratuc tipo="cobro_fecha_anterior" recargar={recargarAut} />
 
         <div className="card border-0 shadow-sm">
           <div className="card-body">
@@ -114,16 +159,39 @@ const ForratucPagosPage = () => {
                 <label className="form-label small mb-1">Hasta</label>
                 <input type="date" className="form-control form-control-sm" value={hasta} onChange={(e) => setHasta(e.target.value)} />
               </div>
+              <div>
+                <label className="form-label small mb-1">Cobró</label>
+                <select className="form-select form-select-sm" value={usuario} onChange={(e) => setUsuario(e.target.value)}>
+                  <option value="">Todos</option>
+                  {usuarios.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="form-label small mb-1">Rubro</label>
+                <select className="form-select form-select-sm" value={rubro} onChange={(e) => setRubro(e.target.value)}>
+                  <option value="">Todos</option>
+                  {rubros.map((r) => <option key={r.key} value={r.key}>{r.etiqueta}</option>)}
+                </select>
+              </div>
               <div className="ms-auto text-end">
-                <div className="small text-muted">Total cobrado ({vigentes.length} {vigentes.length === 1 ? "pago" : "pagos"})</div>
+                <div className="small text-muted">
+                  Total cobrado{rubro ? ` en ${etiquetaRubro(rubro)}` : ""} ({vigentes.length} {vigentes.length === 1 ? "cobro" : "cobros"})
+                </div>
                 <div className="fs-5 fw-bold">{pesos(total)}</div>
               </div>
             </div>
+            {porRubro.size > 0 && (
+              <div className="d-flex flex-wrap gap-2 mb-3 small">
+                {[...porRubro].sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+                  <span key={k} className="badge bg-light text-dark border">{etiquetaRubro(k)}: <strong>{pesos(v)}</strong></span>
+                ))}
+              </div>
+            )}
 
             {loading ? (
               <div className="text-center p-4"><div className="spinner-border text-primary" role="status"></div></div>
             ) : cobros.length === 0 ? (
-              <div className="text-muted text-center py-4">No hay pagos en esas fechas.</div>
+              <div className="text-muted text-center py-4">No hay cobros con esos filtros.</div>
             ) : (
               <div className="table-responsive">
                 <table className="table table-sm align-middle mb-0">
@@ -133,13 +201,14 @@ const ForratucPagosPage = () => {
                       <th>Recibo</th>
                       <th>Cliente</th>
                       <th>Cómo pagó</th>
+                      <th>Rubro</th>
                       <th className="text-end">Importe</th>
                       <th>Registró</th>
                       <th></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {cobros.map((c) => {
+                    {visibles.map((c) => {
                       const anulado = c.estado === "anulado";
                       return (
                         <tr key={c._id} className={anulado ? "text-muted" : ""}>
@@ -150,7 +219,15 @@ const ForratucPagosPage = () => {
                           </td>
                           <td>{c.cliente?.razonSocial || c.clienteNombre}</td>
                           <td className="small">{(c.pagos || []).map((p) => etiquetaMedio(p.medio)).join(" + ")}</td>
-                          <td className={`text-end fw-semibold ${anulado ? "text-decoration-line-through" : ""}`}>{pesos(c.total)}</td>
+                          <td className="small">
+                            {(c.rubros || []).map((r) => (
+                              <div key={r.rubro} className="text-nowrap">{etiquetaRubro(r.rubro)} <span className="text-muted">{pesos(r.importe)}</span></div>
+                            ))}
+                          </td>
+                          <td className={`text-end fw-semibold ${anulado ? "text-decoration-line-through" : ""}`}>
+                            {pesos(c.total)}
+                            {rubro && c.importeRubro !== c.total && <div className="small text-muted fw-normal">{etiquetaRubro(rubro)}: {pesos(c.importeRubro)}</div>}
+                          </td>
                           <td className="small">{c.registradoPor?.nombreUsuario || "—"}</td>
                           <td className="text-end text-nowrap">
                             <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir recibo"
@@ -176,7 +253,7 @@ const ForratucPagosPage = () => {
         {registrando && (
           <RegistrarPagoModal clientes={clientes} mediosPago={mediosPago}
             onClose={() => setRegistrando(false)}
-            onRegistrado={() => { setRegistrando(false); cargar(); }} />
+            onRegistrado={() => { setRegistrando(false); cargar(); setRecargarAut((n) => n + 1); }} />
         )}
       </div>
     </Layout>

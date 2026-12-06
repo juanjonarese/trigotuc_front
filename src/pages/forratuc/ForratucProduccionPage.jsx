@@ -5,24 +5,27 @@ import IngresoMercaderiaModal from "../../components/forratuc/IngresoMercaderiaM
 import PedidosProduccion from "../../components/forratuc/PedidosProduccion";
 import PlanillasProduccion from "../../components/forratuc/PlanillasProduccion";
 import OrdenesCarga from "../../components/forratuc/OrdenesCarga";
+import RepartosForratuc from "../../components/forratuc/RepartosForratuc";
 import { tienePermiso } from "../../utils/permisos";
 import { Cuadro, TarjetaLugar, CuadrosDeposito } from "../../components/forratuc/StockPiezas";
 import { fmt } from "../../utils/forratuc/formatoStock";
 import { grupoDeposito } from "../../utils/forratuc/conteoStock";
-import { obtenerDepositoProduccion, registrarIngresoProduccion, listarPedidosProduccion, obtenerPlanillasProduccion } from "../../services/api";
+import { obtenerDepositoProduccion, registrarIngresoProduccion, listarPedidosProduccion, obtenerPlanillasProduccion, listarRepartosForratuc } from "../../services/api";
 
 // Avisos en las solapas (2026-11-21, pedido del usuario: "una pill avisando que hay pedidos"):
 // lo que Producción tiene que hacer. Pedidos de Forratuc sin mandar; planillas por
 // hacer y camiones de granel sin cargar. Se refresca solo cada minuto y al cambiar de solapa.
 const contarPendientes = async () => {
-  const [pedidos, planillas] = await Promise.all([
+  const [pedidos, planillas, repartos] = await Promise.all([
     listarPedidosProduccion({ abiertos: true }).catch(() => []),
     obtenerPlanillasProduccion().catch(() => null),
+    tienePermiso("forratuc.repartos.cargar") ? listarRepartosForratuc({ abiertos: "1" }).catch(() => []) : [],
   ]);
   const porCargar = (o) => o.envase === "granel" && (o.tandas || []).some((t) => !t.anulada && !t.envioAlimento);
   return {
     pedidos: (Array.isArray(pedidos) ? pedidos : []).filter((p) => p.estado === "pendiente").length,
     dosificacion: (planillas?.planillas || []).filter((o) => o.estado !== "completa" || porCargar(o)).length,
+    repartos: (Array.isArray(repartos) ? repartos : []).length,
   };
 };
 
@@ -51,6 +54,8 @@ const SOLAPAS = [
   { key: "deposito", icono: "bi-box-seam", texto: "Depósito Producción" },
   { key: "pedidos", icono: "bi-cart-check", texto: "Pedidos de Forratuc" },
   { key: "ordenes", icono: "bi-truck", texto: "Órdenes de carga" },
+  // Reparto en camión (2026-12-06, en desarrollo): solo quien tiene el permiso de cargarlo.
+  { key: "repartos", icono: "bi-signpost-split", texto: "Repartos", permiso: "forratuc.repartos.cargar" },
   { key: "dosificacion", icono: "bi-clipboard2-data", texto: "Planilla de dosificación" },
 ];
 
@@ -126,7 +131,7 @@ const ForratucProduccionPage = () => {
         </div>
 
         <ul className="nav nav-tabs mb-3">
-          {SOLAPAS.map((s) => (
+          {SOLAPAS.filter((s) => !s.permiso || tienePermiso(s.permiso)).map((s) => (
             <li key={s.key} className="nav-item">
               <button className={`nav-link ${solapa === s.key ? "active" : ""}`} onClick={() => setSolapa(s.key)}>
                 <i className={`bi ${s.icono} me-1`}></i>{s.texto}
@@ -214,6 +219,9 @@ const ForratucProduccionPage = () => {
             preparar y cargar, para quién y cuándo. Producción las ve, las prepara y las marca como cargadas.
           </EnConstruccion>
         )}
+
+        {/* ══════════ REPARTOS EN CAMIÓN (06/12, en desarrollo) ══════════ */}
+        {solapa === "repartos" && tienePermiso("forratuc.repartos.cargar") && <RepartosForratuc lado="produccion" />}
 
         {/* ══════════ 3. PLANILLA DE DOSIFICACIÓN (21/11) ══════════ */}
         {solapa === "dosificacion" && <PlanillasProduccion />}

@@ -52,6 +52,9 @@ const ForratucInicioPage = lazyConRecarga(() => import("./pages/forratuc/Forratu
 const ForratucPresupuestosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucPresupuestosPage"));
 const ForratucCuentasCorrientesPage = lazyConRecarga(() => import("./pages/forratuc/ForratucCuentasCorrientesPage"));
 const ForratucPagosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucPagosPage"));
+const ForratucRepartosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucRepartosPage"));
+const ForratucMoraPage = lazyConRecarga(() => import("./pages/forratuc/ForratucMoraPage"));
+const ForratucAnalisisClientesPage = lazyConRecarga(() => import("./pages/forratuc/ForratucAnalisisClientesPage"));
 const ForratucProductosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucProductosPage"));
 const ForratucPlantaPage = lazyConRecarga(() => import("./pages/forratuc/ForratucPlantaPage"));
 const ForratucStockPage = lazyConRecarga(() => import("./pages/forratuc/ForratucStockPage"));
@@ -94,7 +97,12 @@ function App() {
         <Route path="/forratuc/mostrador" element={<ProtectedRoute><ForratucPresupuestosPage /></ProtectedRoute>} />
         <Route path="/forratuc/salidas" element={<ProtectedRoute><SalidaMostradorPage /></ProtectedRoute>} />
         <Route path="/forratuc/cuentas-corrientes" element={<ProtectedRoute><ForratucCuentasCorrientesPage /></ProtectedRoute>} />
-        <Route path="/forratuc/pagos" element={<ProtectedRoute><ForratucPagosPage /></ProtectedRoute>} />
+        {/* "Pagos" pasó a llamarse Cobranza el 2026-12-04; la ruta vieja redirige. */}
+        <Route path="/forratuc/cobranza" element={<ProtectedRoute><ForratucPagosPage /></ProtectedRoute>} />
+        <Route path="/forratuc/pagos" element={<Navigate to="/forratuc/cobranza" replace />} />
+        {/* Clientes en mora y análisis de clientes (2026-12-04, en desarrollo: solo superadmin). */}
+        <Route path="/forratuc/mora" element={<ProtectedRoute><ForratucMoraPage /></ProtectedRoute>} />
+        <Route path="/forratuc/clientes" element={<ProtectedRoute><ForratucAnalisisClientesPage /></ProtectedRoute>} />
         <Route path="/forratuc/productos" element={<ProtectedRoute><ForratucProductosPage /></ProtectedRoute>} />
         {/* Planta de alimento (2026-11-04): fórmula → elaboración → envío. */}
         <Route path="/forratuc/planta" element={<ProtectedRoute><ForratucPlantaPage /></ProtectedRoute>} />
@@ -102,6 +110,8 @@ function App() {
         <Route path="/forratuc/stock" element={<ProtectedRoute><ForratucStockPage /></ProtectedRoute>} />
         <Route path="/forratuc/produccion" element={<ProtectedRoute><ForratucProduccionPage /></ProtectedRoute>} />
         <Route path="/forratuc/ordenes-carga" element={<ProtectedRoute><ForratucOrdenesCargaPage /></ProtectedRoute>} />
+        {/* Reparto en camión (2026-12-06, en desarrollo: solo superadmin). */}
+        <Route path="/forratuc/repartos" element={<ProtectedRoute><ForratucRepartosPage /></ProtectedRoute>} />
         <Route path="/forratuc/pedidos-produccion" element={<ProtectedRoute><ForratucPedidosProduccionPage /></ProtectedRoute>} />
         {/* Observaciones del cliente (2026-10-29) */}
         <Route path="/forratuc/listas-precios" element={<ProtectedRoute><ForratucListasPreciosPage /></ProtectedRoute>} />

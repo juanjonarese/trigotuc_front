@@ -18,7 +18,14 @@ const handleResponse = async (response, shouldRedirectOn401 = true) => {
       localStorage.clear();
       window.location.replace("/login");
     }
-    throw new Error(data.msg || "Error en la petición");
+    // El código y sus datos viajan en el error (2026-12-04: "requiere_autorizacion"
+    // de Forratuc, para ofrecer confirmar o pedir la autorización).
+    const error = new Error(data.msg || "Error en la petición");
+    if (data.codigo) {
+      error.codigo = data.codigo;
+      error.autorizacion = data.autorizacion;
+    }
+    throw error;
   }
 
   return data;
@@ -336,10 +343,61 @@ export const registrarCobroForratuc = async (data) => {
   return handleResponse(response);
 };
 
-// Página Pagos: los recibos entre dos fechas ("AAAA-MM-DD"), anulados incluidos.
-export const obtenerCobrosForratuc = async (desde, hasta) => {
-  const q = new URLSearchParams({ ...(desde && { desde }), ...(hasta && { hasta }) });
+// Página Cobranza (ex Pagos): los recibos entre dos fechas ("AAAA-MM-DD"),
+// anulados incluidos; opcional por usuario y por rubro (2026-12-04).
+export const obtenerCobrosForratuc = async (desde, hasta, { usuario, rubro } = {}) => {
+  const q = new URLSearchParams({ ...(desde && { desde }), ...(hasta && { hasta }), ...(usuario && { usuario }), ...(rubro && { rubro }) });
   const response = await fetch(`${API_URL}/cuentas-corrientes-forratuc/cobros?${q}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const obtenerRubrosCobranzaForratuc = async () => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-forratuc/cobros/rubros`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+// Informe de clientes en mora (2026-12-04).
+export const obtenerMoraForratuc = async () => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-forratuc/mora`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+// ── Autorizaciones del superadmin en Forratuc (2026-12-04): venta en cta. cte.
+// a un cliente bloqueado y cobro con fecha anterior a hoy.
+export const obtenerAutorizacionesForratuc = async (estado) => {
+  const q = estado ? `?estado=${encodeURIComponent(estado)}` : "";
+  const response = await fetch(`${API_URL}/autorizaciones-forratuc${q}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+// data: { tipo, cliente, motivo, detalle, importe | fecha }
+export const solicitarAutorizacionForratuc = async (data) => {
+  const response = await fetch(`${API_URL}/autorizaciones-forratuc`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
+
+// accion: "aprobar" | "rechazar" | "cancelar"
+export const resolverAutorizacionForratuc = async (id, accion, data = {}) => {
+  const response = await fetch(`${API_URL}/autorizaciones-forratuc/${id}/${accion}`, {
+    method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
+
+// ── Análisis de clientes de Forratuc (2026-12-04).
+export const obtenerAnalisisClientesForratuc = async (desde) => {
+  const q = desde ? `?desde=${desde}` : "";
+  const response = await fetch(`${API_URL}/clientes-forratuc/analisis${q}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+// Las ventas escritas a mano con ese nombre pasan al cliente del padrón.
+export const vincularVentasClienteForratuc = async (clave, cliente) => {
+  const response = await fetch(`${API_URL}/clientes-forratuc/vincular`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify({ clave, cliente }),
+  });
   return handleResponse(response);
 };
 
@@ -423,6 +481,26 @@ export const crearOrdenCargaAlimento = (data) => pedirOrdenesCarga("", { method:
 // { lineas: [{ alimento, kgCargados }], equipoSeco, equipoLimpio, sinOlores, observacionesCarga }
 export const cargarOrdenCargaAlimento = (id, data) => pedirOrdenesCarga(`/${id}/cargar`, { method: "PATCH", body: data });
 export const anularOrdenCargaAlimento = (id, motivo) => pedirOrdenesCarga(`/${id}/anular`, { method: "PATCH", body: { motivo } });
+
+// ── Reparto en camión de Forratuc (2026-12-06, en desarrollo) ──
+const pedirRepartos = async (ruta = "", { method = "GET", body } = {}) => {
+  const response = await fetch(`${API_URL}/repartos-forratuc${ruta}`, {
+    method, headers: getAuthHeaders(), ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return handleResponse(response);
+};
+export const obtenerConstantesRepartoForratuc = () => pedirRepartos("/constantes");
+// deposito: de dónde sale la venta ("" = todos)
+export const obtenerPresupuestosParaRepartoForratuc = (deposito = "") =>
+  pedirRepartos(`/disponibles${deposito ? `?deposito=${encodeURIComponent(deposito)}` : ""}`);
+// filtros: { abiertos: "1" } o { desde, hasta }
+export const listarRepartosForratuc = (filtros = {}) =>
+  pedirRepartos(`?${new URLSearchParams(Object.entries(filtros).filter(([, v]) => v))}`);
+// { fecha, presupuestos: [id en el orden del recorrido], camion | patente, chofer, telefonoChofer, observaciones }
+export const crearRepartoForratuc = (data) => pedirRepartos("", { method: "POST", body: data });
+export const editarRepartoForratuc = (id, data) => pedirRepartos(`/${id}`, { method: "PUT", body: data });
+export const cargarRepartoForratuc = (id, data = {}) => pedirRepartos(`/${id}/cargar`, { method: "PATCH", body: data });
+export const anularRepartoForratuc = (id, motivo) => pedirRepartos(`/${id}/anular`, { method: "PATCH", body: { motivo } });
 
 export const obtenerDepositoProduccion = async () => {
   const response = await fetch(`${API_URL}/produccion-forratuc/deposito`, { headers: getAuthHeaders() });
@@ -1881,6 +1959,15 @@ export const anularVentaPollitos = async (id, motivo) => {
 // ── Órdenes de carga de pollitos ────────────────────────────────────────────
 // La salida del stock de nacimientos hacia un cliente: pendiente (compromete)
 // → entregada (descuenta FIFO por fecha de nacimiento).
+
+// Camión desde el Plan (2026-12-06, en desarrollo: solo superadmin): una orden por
+// cliente, todas en el mismo viaje. data: { reservas: [id], patente, chofer, telefonoChofer }
+export const emitirCamionPollitos = async (data) => {
+  const response = await fetch(`${API_URL}/ordenes-carga-pollitos/camion`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
 
 export const obtenerStockOrdenesPollitos = async () => {
   const response = await fetch(`${API_URL}/ordenes-carga-pollitos/stock`, {
