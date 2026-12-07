@@ -21,10 +21,10 @@ import {
  * Productos: de esos, acá solo se cambia si Forratuc los vende. Inactivo = no
  * aparece para vender; no se borra.
  *
- * CÓDIGOS (2026-12-03, pedido del usuario): los pone el sistema, consecutivos,
- * y NO se editan. La bolsa nueva toma el siguiente de la serie de su categoría;
- * un "otros" nuevo, el siguiente de la serie que se elige (las que ya se usan
- * o una nueva de 2 números).
+ * CÓDIGOS LIBRES (2026-12-07, pedido del usuario: "es muy engorroso"): se
+ * escriben y se editan; el sistema SUGIERE (botones bajo el código) el
+ * siguiente libre de cada serie — en la bolsa nueva, el de su categoría — y
+ * avisa si el código ya lo tiene otro. Del 03/12 al 07/12 los ponía el sistema.
  */
 
 const ORIGEN = {
@@ -169,26 +169,35 @@ const ForratucProductosPage = () => {
   const bolsaNueva = esBolsa && !form?._id;
   const serieDe = (k) => categorias.find((c) => c.key === k)?.serie;
   const elegirCategoriaBolsa = async (categoria) => {
-    set({ categoria, ...(bolsaNueva ? { codigo: "" } : {}) });
+    set({ categoria });
     if (!bolsaNueva || !categoria) return;
     try {
+      // Se propone el siguiente de la serie, sin pisar uno que ya se escribió.
       const { codigo } = await obtenerCodigoPropuestoBolsa(categoria);
-      setForm((f) => (f && f.categoria === categoria ? { ...f, codigo } : f));
-    } catch { /* sin propuesta: el back lo calcula igual al guardar */ }
+      setForm((f) => (f && f.categoria === categoria
+        ? { ...f, codigoSugerido: codigo, ...(!f.codigo?.trim() || f.codigo === f.codigoSugerido ? { codigo } : {}) }
+        : f));
+    } catch { /* sin propuesta: se escribe a mano */ }
   };
 
-  // "Otros" nuevo (03/12): se elige la serie y el código es el siguiente libre.
+  // CÓDIGO LIBRE (07/12, pedido del usuario: "es muy engorroso"): se escribe y
+  // se edita; el sistema solo sugiere el siguiente libre de cada serie.
   const otroNuevo = !!form && !form._id && form.propio && !esBolsa;
-  const serieElegida = series.find((s) => s.serie === form?.serie);
-  const codigoNuevoOtros = !otroNuevo || !/^\d{2}$/.test(form?.serie || "") ? ""
-    : serieElegida ? serieElegida.siguiente || "" : `${form.serie}01`;
+  const sugerencias = !form || form._id ? []
+    : bolsaNueva
+      ? (form.codigoSugerido ? [{ codigo: form.codigoSugerido, detalle: `siguiente de la serie ${serieDe(form.categoria)}xx` }] : [])
+      : otroNuevo
+        ? series.filter((s) => s.siguiente).map((s) => ({ codigo: s.siguiente, detalle: `serie ${s.serie}xx · último ${s.ultimo}` }))
+        : [];
+  const codigoEscrito = String(form?.codigo || "").trim();
+  const codigoRepetido = codigoEscrito
+    ? productos.find((p) => p._id !== form._id && String(p.codigo || "").trim() === codigoEscrito)
+    : null;
 
   const guardar = async (e) => {
     e.preventDefault();
-    if (bolsaNueva && !form.categoria)
-      return Swal.fire("Falta la categoría", "Elegí primero la categoría: el código sale de su serie.", "warning");
-    if (otroNuevo && !/^\d{2}$/.test(form.serie || ""))
-      return Swal.fire("Falta la serie", "Elegí la serie del código (o escribí una nueva de 2 números).", "warning");
+    if (!codigoEscrito) return Swal.fire("Falta el código", "Escribí el código del producto (o tocá una sugerencia).", "warning");
+    if (codigoRepetido) return Swal.fire("Código repetido", `El código ${codigoEscrito} ya lo tiene "${codigoRepetido.nombre}".`, "warning");
     if (esBolsa) {
       if (!form.alimento) return Swal.fire("Falta el alimento", "Elegí el alimento de la bolsa.", "warning");
       if (!(Number(String(form.kgBolsa).replace(",", ".")) > 0)) return Swal.fire("Faltan los kg", "Poné de cuántos kg es la bolsa.", "warning");
@@ -201,17 +210,18 @@ const ForratucProductosPage = () => {
     setSaving(true);
     try {
       // De uno de la avícola, solo si Forratuc lo vende. De una bolsa de
-      // alimento, el alimento y los kg (el nombre sale de ahí). El código no
-      // se manda: lo pone el sistema (03/12).
+      // alimento, el alimento y los kg (el nombre sale de ahí). El código, en
+      // todos (libre de nuevo desde el 07/12).
       await guardarProductoForratuc(form._id, esBolsa
         ? {
+            codigo: codigoEscrito,
             activo: form.activo, rubro: "alimento", alimento: form.alimento,
             kgBolsa: String(form.kgBolsa).replace(",", "."), categoria: form.categoria || "",
             ...depositosPayload,
           }
         : form.propio
         ? {
-            ...(otroNuevo ? { serie: form.serie } : {}),
+            codigo: codigoEscrito,
             nombre: form.nombre.trim(),
             activo: form.activo,
             ...(form.base ? {} : {
@@ -221,7 +231,7 @@ const ForratucProductosPage = () => {
             }),
             ...depositosPayload,
           }
-        : { activo: form.activoAca });
+        : { codigo: codigoEscrito, activo: form.activoAca });
       Swal.fire({ icon: "success", title: "Producto guardado", timer: 1300, showConfirmButton: false });
       setForm(null);
       cargar();
@@ -327,13 +337,11 @@ const ForratucProductosPage = () => {
                     <div className="row g-3">
                       <div className="col-4">
                         <label className="form-label fw-semibold small mb-1">Código</label>
-                        {/* El código no se edita (03/12): lo pone el sistema. */}
-                        <input className="form-control bg-body-secondary" readOnly tabIndex={-1}
-                          value={form._id ? form.codigo : bolsaNueva ? form.codigo : codigoNuevoOtros}
-                          placeholder={bolsaNueva ? "Primero la categoría" : "Elegí la serie"} />
-                        <div className="form-text">
-                          {form._id ? "No se cambia" : bolsaNueva && form.categoria ? `Siguiente de la serie ${serieDe(form.categoria)}xx` : "Lo pone el sistema"}
-                        </div>
+                        {/* Libre desde el 07/12: se escribe; abajo, las sugerencias. */}
+                        <input className={`form-control${codigoRepetido ? " is-invalid" : ""}`} value={form.codigo || ""} maxLength={20}
+                          placeholder={bolsaNueva && !form.categoria ? "O elegí la categoría" : "Escribí el código"}
+                          onChange={(e) => set({ codigo: e.target.value })} />
+                        {codigoRepetido && <div className="invalid-feedback">Ya lo tiene "{codigoRepetido.nombre}"</div>}
                       </div>
                       <div className="col-8">
                         <label className="form-label fw-semibold small mb-1">Nombre</label>
@@ -341,6 +349,22 @@ const ForratucProductosPage = () => {
                           placeholder={esBolsa ? "Sale del alimento y los kg" : undefined}
                           onChange={(e) => set({ nombre: e.target.value })} />
                       </div>
+                      {sugerencias.length > 0 && (
+                        <div className="col-12 mt-2">
+                          <div className="small text-muted mb-1">
+                            <i className="bi bi-lightbulb me-1"></i>Códigos libres que podés usar (tocá uno, o escribí el que quieras):
+                          </div>
+                          <div className="d-flex flex-wrap gap-1">
+                            {sugerencias.map((s) => (
+                              <button key={s.codigo} type="button" title={s.detalle}
+                                className={`btn btn-sm ${codigoEscrito === s.codigo ? "btn-primary" : "btn-outline-primary"}`}
+                                onClick={() => set({ codigo: s.codigo })}>
+                                {s.codigo} <span className="opacity-75 small">· {s.detalle}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {esBolsa ? (
                         <>
                           {!form._id && (
@@ -367,7 +391,7 @@ const ForratucProductosPage = () => {
                             </select>
                           </div>
                           <div className="col-12">
-                            <label className="form-label fw-semibold small mb-1">Categoría{bolsaNueva && " (primero: da la serie del código)"}</label>
+                            <label className="form-label fw-semibold small mb-1">Categoría{bolsaNueva && " (propone el código de su serie)"}</label>
                             <select className="form-select" value={form.categoria || ""}
                               onChange={(e) => elegirCategoriaBolsa(e.target.value)}>
                               <option value="">{bolsaNueva ? "— Elegí —" : "— Sin categoría —"}</option>
@@ -384,7 +408,7 @@ const ForratucProductosPage = () => {
                         <div className="col-12 small text-muted">
                           <i className="bi bi-info-circle me-1"></i>
                           Producto de <strong>{form.empresaNombre}</strong>: el nombre y de dónde sale lo administra
-                          ella (Avícola → Productos). Acá se cambia solo si Forratuc lo vende.
+                          ella (Avícola → Productos). Acá se cambia el código de Forratuc y si Forratuc lo vende.
                           {form.codigos?.avicola && form.codigos.avicola !== form.codigo && (
                             <> En la avícola es el código <strong>{form.codigos.avicola}</strong>.</>
                           )}
@@ -406,29 +430,6 @@ const ForratucProductosPage = () => {
                               {(constantes?.unidadesNuevo || []).map((u) => <option key={u.key} value={u.key}>{u.etiqueta}</option>)}
                             </select>
                           </div>
-                          {otroNuevo && (
-                            <div className="col-12">
-                              <label className="form-label fw-semibold small mb-1">Serie del código</label>
-                              <div className="d-flex gap-2">
-                                <select className="form-select" value={serieElegida || !form.serie ? form.serie || "" : "nueva"}
-                                  onChange={(e) => set({ serie: e.target.value === "nueva" ? "nueva" : e.target.value })}>
-                                  <option value="">— Elegí —</option>
-                                  {series.map((s) => (
-                                    <option key={s.serie} value={s.serie}>
-                                      {s.serie}xx · {s.cantidad} producto{s.cantidad === 1 ? "" : "s"}, último {s.ultimo}
-                                    </option>
-                                  ))}
-                                  <option value="nueva">Otra serie…</option>
-                                </select>
-                                {form.serie && !serieElegida && (
-                                  <input className="form-control" style={{ maxWidth: 110 }} inputMode="numeric" maxLength={2} autoFocus
-                                    placeholder="2 números" value={form.serie === "nueva" ? "" : form.serie}
-                                    onChange={(e) => set({ serie: e.target.value.replace(/\D/g, "") || "nueva" })} />
-                                )}
-                              </div>
-                              <div className="form-text">El código es el siguiente libre de esa serie.</div>
-                            </div>
-                          )}
                           {/* Categoría también para los de "otros" (19/11, pedido del
                               usuario: muchos alimentos se dieron de alta en "otros"). */}
                           <div className="col-12">

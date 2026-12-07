@@ -92,9 +92,17 @@ const AvicolaProductosPage = () => {
   const alternarTipo = (t) =>
     set({ tiposStock: form.tiposStock.includes(t) ? form.tiposStock.filter((x) => x !== t) : [...form.tiposStock, t] });
 
+  // Código libre (07/12): se escribe; vacío en el alta = el que propone el sistema.
+  const codigoEscrito = String(form?.codigo || "").trim();
+  const codigoRepetido = codigoEscrito
+    ? productos.find((p) => p._id !== form._id && String(p.codigo || "").trim() === codigoEscrito)
+    : null;
+
   const guardar = async (e) => {
     e.preventDefault();
     const nuevo = !form._id;
+    if (codigoRepetido) return Swal.fire("Código repetido", `El código ${codigoEscrito} ya lo tiene "${codigoRepetido.nombre}".`, "warning");
+    if (!nuevo && !codigoEscrito) return Swal.fire("Falta el código", "Escribí el código del producto.", "warning");
     const conPropuesta = ["pollo", "trozado"].includes(form.rubro);
     if (!form.nombre.trim() && !(nuevo && conPropuesta)) return Swal.fire("Falta el nombre", "Poné el nombre del producto.", "warning");
     if (form.rubro === "huevo" && form.tiposStock.length === 0)
@@ -107,13 +115,13 @@ const AvicolaProductosPage = () => {
     try {
       const data = nuevo
         ? {
-            rubro: form.rubro, nombre: form.nombre.trim(), activo: form.activo,
+            rubro: form.rubro, codigo: codigoEscrito, nombre: form.nombre.trim(), activo: form.activo,
             ...(form.rubro === "pollo" ? { especie: form.especie, calibre: Number(form.calibre) } : {}),
             ...(form.rubro === "trozado" ? { especie: form.especie, tipo: form.tipo, claseTrozado: form.claseTrozado } : {}),
             ...(form.rubro === "huevo" ? { tiposStock: form.tiposStock } : {}),
           }
         : {
-            nombre: form.nombre.trim(), activo: form.activo,
+            codigo: codigoEscrito, nombre: form.nombre.trim(), activo: form.activo,
             ...(form.rubro === "huevo" ? { tiposStock: form.tiposStock } : {}),
           };
       await guardarProductoAvicola(form._id, data);
@@ -292,10 +300,11 @@ const AvicolaProductosPage = () => {
 
                       <div className="col-4">
                         <label className="form-label fw-semibold small mb-1">Código</label>
-                        {/* El código no se edita (03/12): lo pone el sistema al guardar. */}
-                        <input className="form-control bg-body-secondary" value={form.codigo} readOnly tabIndex={-1}
-                          placeholder="Lo pone el sistema" />
-                        {form._id && <div className="form-text">No se cambia</div>}
+                        {/* Libre desde el 07/12: vacío en el alta = el que propone el sistema. */}
+                        <input className={`form-control${codigoRepetido ? " is-invalid" : ""}`} value={form.codigo || ""} maxLength={20}
+                          placeholder={form._id ? "" : "Vacío = lo propone el sistema"}
+                          onChange={(e) => set({ codigo: e.target.value })} />
+                        {codigoRepetido && <div className="invalid-feedback">Ya lo tiene "{codigoRepetido.nombre}"</div>}
                       </div>
                       <div className="col-8">
                         <label className="form-label fw-semibold small mb-1">Nombre</label>

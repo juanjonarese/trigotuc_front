@@ -749,11 +749,14 @@ const ForratucPlantaPage = () => {
                           <select className="form-select form-select-sm" value={modal.bolsa.categoria} required
                             onChange={async (e) => {
                               const categoria = e.target.value;
-                              setBolsa({ categoria, codigo: "" });
+                              setBolsa({ categoria });
                               if (!categoria) return;
                               try {
+                                // Propone el siguiente de la serie, sin pisar uno escrito a mano (07/12).
                                 const { codigo } = await obtenerCodigoPropuestoBolsa(categoria);
-                                setModal((m) => (m?.tipo === "formula" && m.bolsa.categoria === categoria ? { ...m, bolsa: { ...m.bolsa, codigo } } : m));
+                                setModal((m) => (m?.tipo === "formula" && m.bolsa.categoria === categoria
+                                  ? { ...m, bolsa: { ...m.bolsa, sugerido: codigo, ...(!m.bolsa.codigo?.trim() || m.bolsa.codigo === m.bolsa.sugerido ? { codigo } : {}) } }
+                                  : m));
                               } catch { /* sin propuesta: lo escribe */ }
                             }}>
                             <option value="">— Elegí —</option>
@@ -764,9 +767,15 @@ const ForratucPlantaPage = () => {
                         </div>
                         <div className="col-4">
                           <label className="form-label small mb-1">2. Código</label>
-                          {/* 03/12: el código no se edita; es el siguiente de la serie. */}
-                          <input className="form-control form-control-sm bg-body-secondary" value={modal.bolsa.codigo} readOnly tabIndex={-1}
-                            placeholder={modal.bolsa.categoria ? "Lo pone el sistema" : "Primero la categoría"} />
+                          {/* Libre desde el 07/12: se escribe; la categoría lo propone. */}
+                          <input className="form-control form-control-sm" value={modal.bolsa.codigo} maxLength={20}
+                            placeholder={modal.bolsa.categoria ? "Escribí el código" : "La categoría lo propone"}
+                            onChange={(e) => setBolsa({ codigo: e.target.value })} />
+                          {modal.bolsa.sugerido && modal.bolsa.codigo !== modal.bolsa.sugerido && (
+                            <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setBolsa({ codigo: modal.bolsa.sugerido })}>
+                              Usar {modal.bolsa.sugerido}
+                            </button>
+                          )}
                         </div>
                         <div className="col-3">
                           <label className="form-label small mb-1">3. Kg</label>
