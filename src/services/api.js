@@ -363,16 +363,17 @@ export const obtenerMoraForratuc = async () => {
 };
 
 // ── Autorizaciones del superadmin en Forratuc (2026-12-04): venta en cta. cte.
-// a un cliente bloqueado y cobro con fecha anterior a hoy.
+// a un cliente bloqueado y cobro con fecha anterior a hoy. Desde el 08/12 también
+// la orden de carga del frigorífico (Avícola): ruta compartida /autorizaciones.
 export const obtenerAutorizacionesForratuc = async (estado) => {
   const q = estado ? `?estado=${encodeURIComponent(estado)}` : "";
-  const response = await fetch(`${API_URL}/autorizaciones-forratuc${q}`, { headers: getAuthHeaders() });
+  const response = await fetch(`${API_URL}/autorizaciones${q}`, { headers: getAuthHeaders() });
   return handleResponse(response);
 };
 
 // data: { tipo, cliente, motivo, detalle, importe | fecha }
 export const solicitarAutorizacionForratuc = async (data) => {
-  const response = await fetch(`${API_URL}/autorizaciones-forratuc`, {
+  const response = await fetch(`${API_URL}/autorizaciones`, {
     method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
   });
   return handleResponse(response);
@@ -380,7 +381,7 @@ export const solicitarAutorizacionForratuc = async (data) => {
 
 // accion: "aprobar" | "rechazar" | "cancelar"
 export const resolverAutorizacionForratuc = async (id, accion, data = {}) => {
-  const response = await fetch(`${API_URL}/autorizaciones-forratuc/${id}/${accion}`, {
+  const response = await fetch(`${API_URL}/autorizaciones/${id}/${accion}`, {
     method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify(data),
   });
   return handleResponse(response);
@@ -465,6 +466,9 @@ export const enviarPedidoProduccion = (id, data) => pedirPedidos(`/${id}/enviar`
 // { motivoDiferencia, lineas: [{ producto, recibido }] }
 export const recibirPedidoProduccion = (id, data) => pedirPedidos(`/${id}/recibir`, { method: "PATCH", body: data });
 export const anularPedidoProduccion = (id, data = {}) => pedirPedidos(`/${id}/anular`, { method: "PATCH", body: data });
+// Seguimiento del pedido de un cliente (2026-12-08): { modo: reparto|retiro, fecha, observaciones }.
+export const entregarPedidoProduccion = (id, data = {}) => pedirPedidos(`/${id}/entregar`, { method: "PATCH", body: data });
+export const deshacerEntregaPedidoProduccion = (id) => pedirPedidos(`/${id}/deshacer-entrega`, { method: "PATCH", body: {} });
 
 // ── Órdenes de carga de alimento (2026-11-30, en desarrollo) ──
 const pedirOrdenesCarga = async (ruta = "", { method = "GET", body } = {}) => {
@@ -695,6 +699,31 @@ export const asignarListaClienteForratuc = async (clienteId, lista) => {
 
 export const eliminarListaPreciosForratuc = async (id) => {
   const response = await fetch(`${API_URL}/listas-precios-forratuc/${id}`, {
+    method: "DELETE", headers: getAuthHeaders(),
+  });
+  return handleResponse(response);
+};
+
+// ── Listas de precios de la Avícola (2026-12-08): pollo, trozado, huevo y pollitos.
+export const obtenerCatalogoPreciosAvicola = async () => {
+  const response = await fetch(`${API_URL}/listas-precios-avicola/catalogo`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const obtenerListasPreciosAvicola = async () => {
+  const response = await fetch(`${API_URL}/listas-precios-avicola`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const guardarListaPreciosAvicola = async (id, data) => {
+  const response = await fetch(`${API_URL}/listas-precios-avicola${id ? `/${id}` : ""}`, {
+    method: id ? "PUT" : "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
+
+export const eliminarListaPreciosAvicola = async (id) => {
+  const response = await fetch(`${API_URL}/listas-precios-avicola/${id}`, {
     method: "DELETE", headers: getAuthHeaders(),
   });
   return handleResponse(response);
@@ -2212,6 +2241,14 @@ export const registrarCobroAvicola = async (data) => {
 export const anularCobroAvicola = async (id, motivo) => {
   const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/cobros/${id}/anular`, {
     method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
+  });
+  return handleResponse(response);
+};
+
+// Precios de una orden de carga que entró sin precio (2026-12-08): [{ clave, precioUnitario }].
+export const ponerPreciosComprobanteAvicola = async (id, precios) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/comprobantes/${id}/precios`, {
+    method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ precios }),
   });
   return handleResponse(response);
 };

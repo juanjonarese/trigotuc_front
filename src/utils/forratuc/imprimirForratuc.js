@@ -348,6 +348,49 @@ export const imprimirReciboForratuc = (recibo, { medios = [], cliente = null, em
   imprimirHtml(documento(`Recibo ${recibo.numero || ""}`, duplicado(copia, (recibo.pagos || []).length + (recibo.imputaciones || []).length <= 6)));
 };
 
+// ── Remito valorizado de una cuenta corriente (2026-12-08) ──────────────────
+// Pedido del cliente: desde el movimiento de la cuenta, imprimir el remito con
+// los precios. `c` = el comprobante de la cuenta (renglones con descripción,
+// cantidad, unidad, precio e importe; el sin precio sale "a confirmar").
+const copiaRemitoValorizado = (c, rotulo, cliente, op = {}) => `
+  <div class="copia">
+    ${c.estado === "anulado" ? `<div class="sello">ANULADO</div>` : ""}
+    ${encabezado("REMITO VALORIZADO", rotulo, c, op.emisor)}
+    ${bloqueCliente({
+      clienteNombre: c.clienteNombre,
+      clienteCuit: cliente?.cuit,
+      clienteDomicilio: [cliente?.direccion, cliente?.localidad].filter(Boolean).join(", "),
+      clienteTelefono: cliente?.telefono,
+    })}
+    ${c.listaPrecioNombre ? `<div class="obs"><strong>Lista de precios:</strong> ${escapeHtml(c.listaPrecioNombre)}</div>` : ""}
+    <table class="detalle">
+      <thead><tr><th class="cod">Código</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Kg</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
+      <tbody>
+        ${(c.lineas || []).map((l) => `<tr><td>${escapeHtml(l.producto || "")}</td><td>${escapeHtml(l.descripcion || l.producto || "")}</td>
+          <td class="num">${fmt(l.cantidad)} ${escapeHtml(l.unidad || "")}</td><td class="num">${l.kg ? fmt(l.kg) : ""}</td>
+          <td class="num">${l.precioUnitario == null ? (l.descripcion ? "a confirmar" : "") : pesos(l.precioUnitario)}</td>
+          <td class="num">${l.descripcion && l.precioUnitario == null ? "—" : pesos(l.importe)}</td></tr>`).join("")}
+      </tbody>
+    </table>
+    <div class="total"><span>TOTAL</span> <strong>${pesos(c.total)}</strong></div>
+    ${c.vencimiento ? `<div class="obs"><strong>Vence:</strong> ${new Date(c.vencimiento).toLocaleDateString("es-AR", { timeZone: "UTC" })}</div>` : ""}
+    ${c.sinPrecio ? `<div class="obs"><strong>Atención:</strong> hay renglones sin precio todavía; el total puede cambiar.</div>` : ""}
+    <footer>
+      <div class="leyenda">Cargado en la cuenta corriente del cliente.</div>
+      <div class="firmas">
+        <div class="firma">Firma ${escapeHtml(op.firma || "Forratuc")}</div>
+        <div class="firma">Recibí conforme (firma y aclaración)</div>
+      </div>
+    </footer>
+  </div>`;
+
+export const imprimirRemitoValorizado = (comprobante, { cliente = null, emisor, firma } = {}) => {
+  const entra = (comprobante.lineas || []).length <= RENGLONES_MEDIA_HOJA;
+  imprimirHtml(documento(`Remito ${comprobante.numero || ""}`, duplicado(
+    copiaRemitoValorizado(comprobante, "ORIGINAL", cliente, { emisor, firma }), entra,
+    copiaRemitoValorizado(comprobante, "DUPLICADO", cliente, { emisor, firma }))));
+};
+
 // ── Constancia de ajuste por depósito (2026-11-19) ──────────────────────────
 // Pedido del usuario: la mercadería que se saca de un depósito (rota, en mal
 // estado, que se reenvía…) tiene que quedar en una constancia FIRMADA. Va por
@@ -403,6 +446,7 @@ const copiaPedido = (p, rotulo) => {
     ${p.estado === "anulado" ? `<div class="sello">ANULADO</div>` : ""}
     ${encabezado("PEDIDO A PRODUCCIÓN", rotulo, { numero: p.numero, fecha: p.fecha, registradoPor: { nombreUsuario: p.pedidoPorNombre } })}
     <section class="cliente">
+      <div><strong>Para:</strong> ${p.clienteNombre ? escapeHtml(p.clienteNombre) : "Reposición del depósito"}</div>
       <div><strong>Sale de:</strong> ${escapeHtml(p.origenEtiqueta)} &nbsp;·&nbsp; <strong>Entra a:</strong> ${escapeHtml(p.destinoEtiqueta)}</div>
       ${p.enviadoPorNombre ? `<div><strong>Preparó:</strong> ${escapeHtml(p.enviadoPorNombre)}</div>` : ""}
     </section>

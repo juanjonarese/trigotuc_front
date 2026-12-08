@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { obtenerClientes, crearCliente, actualizarCliente, eliminarCliente, obtenerEmpresas, obtenerListasPreciosForratuc } from "../services/api";
+import { obtenerClientes, crearCliente, actualizarCliente, eliminarCliente, obtenerEmpresas, obtenerListasPreciosForratuc, obtenerListasPreciosAvicola } from "../services/api";
 import Layout from "../components/Layout";
 import Pagination from "../components/Pagination";
 import Swal from "sweetalert2";
@@ -53,9 +53,13 @@ const VACIO = {
   exentoGanancias: false,
   topeCuentaCorriente: "",
   plazoPago: "",
+  // Los de la Avícola (2026-12-08), separados de los de Forratuc.
+  topeCuentaCorrienteAvicola: "",
+  plazoPagoAvicola: "",
   responsableComercial: "",
   rubros: [],
   listaPrecioForratuc: "",
+  listaPrecioAvicola: "",
 };
 
 const desdeCliente = (c) => ({
@@ -66,6 +70,7 @@ const desdeCliente = (c) => ({
   autorizados: (c.autorizados || []).map((a) => ({ nombre: a.nombre || "", dni: a.dni || "" })),
   rubros: c.rubros || [],
   listaPrecioForratuc: c.listaPrecioForratuc ? String(c.listaPrecioForratuc) : "",
+  listaPrecioAvicola: c.listaPrecioAvicola ? String(c.listaPrecioAvicola) : "",
 });
 
 const Seccion = ({ titulo, children }) => (
@@ -89,6 +94,7 @@ const ClientesPage = () => {
   const [formData, setFormData] = useState(VACIO);
   const [localidades, setLocalidades] = useState(null); // { provincia: [localidades] }
   const [listasForratuc, setListasForratuc] = useState(null); // null = no se pudieron leer
+  const [listasAvicola, setListasAvicola] = useState(null); // las de la Avícola (2026-12-08)
 
   // A qué empresas del grupo le compra el cliente (2026-10-16). El padrón es
   // uno solo para todo el grupo.
@@ -120,6 +126,13 @@ const ClientesPage = () => {
       .then((l) => setListasForratuc(Array.isArray(l) ? l : null))
       .catch(() => setListasForratuc(null));
   }, [veForratuc]);
+  const veAvicola = catalogoEmpresas.some((e) => e.clave === "avicola");
+  useEffect(() => {
+    if (!veAvicola) return;
+    obtenerListasPreciosAvicola()
+      .then((l) => setListasAvicola(Array.isArray(l) ? l : null))
+      .catch(() => setListasAvicola(null));
+  }, [veAvicola]);
 
   // Los clientes anteriores no tienen la lista: eran de la avícola.
   const empresasDe = (cliente) =>
@@ -258,6 +271,7 @@ const ClientesPage = () => {
       codigo: formData.codigo === "" && !editingCliente ? undefined : formData.codigo,
       // La lista solo si se pudieron leer las listas (si no, no se toca).
       listaPrecioForratuc: listasForratuc ? formData.listaPrecioForratuc || null : undefined,
+      listaPrecioAvicola: listasAvicola ? formData.listaPrecioAvicola || null : undefined,
       empresas: empresasCliente,
     };
     try {
@@ -348,6 +362,10 @@ const ClientesPage = () => {
   }, [searchTerm]);
 
   const esCuentaCorriente = formData.tipo === "cuenta_corriente";
+  // Con las dos empresas tildadas, cada límite y plazo dice de cuál es (08/12).
+  const ambas = empresasCliente.includes("forratuc") && empresasCliente.includes("avicola");
+  const sufijoForratuc = ambas ? " (Forratuc)" : "";
+  const sufijoAvicola = ambas ? " (Avícola)" : "";
 
   return (
     <Layout>
@@ -558,7 +576,7 @@ const ClientesPage = () => {
                           <label htmlFor="razonSocial" className="form-label small mb-1">
                             Apellido y nombres / Razón social <span className="text-danger">*</span>
                           </label>
-                          <input type="text" className="form-control" id="razonSocial" name="razonSocial"
+                          <input type="text" className="form-control text-uppercase" id="razonSocial" name="razonSocial"
                             value={formData.razonSocial} onChange={handleChange} autoComplete="off" data-form-type="other" required />
                         </div>
                         <div className="col-md-4">
@@ -686,10 +704,11 @@ const ClientesPage = () => {
                     {esCuentaCorriente && (
                       <Seccion titulo="Datos comerciales">
                         <div className="row g-2">
-                          {/* Límite de crédito = tope de cuenta corriente (2026-11-12); la cuenta corriente es de Forratuc. */}
+                          {/* Límite de crédito = tope de cuenta corriente (2026-11-12). Desde el 08/12 cada
+                              empresa el suyo (y su plazo): son cuentas distintas. */}
                           {empresasCliente.includes("forratuc") && (
                             <div className="col-md-6">
-                              <label htmlFor="topeCuentaCorriente" className="form-label small mb-1">Límite de crédito</label>
+                              <label htmlFor="topeCuentaCorriente" className="form-label small mb-1">Límite de crédito{sufijoForratuc}</label>
                               <div className="input-group">
                                 <span className="input-group-text">$</span>
                                 <input type="number" min="0" step="0.01" className="form-control" id="topeCuentaCorriente" name="topeCuentaCorriente"
@@ -698,14 +717,38 @@ const ClientesPage = () => {
                               <div className="form-text">Vacío = sin límite; 0 = no se le fía. El presupuesto no deja pasarlo.</div>
                             </div>
                           )}
-                          <div className="col-md-6">
-                            <label htmlFor="plazoPago" className="form-label small mb-1">Plazo de pago</label>
-                            <div className="input-group">
-                              <input type="number" min="0" step="1" className="form-control" id="plazoPago" name="plazoPago"
-                                value={formData.plazoPago} onChange={handleChange} />
-                              <span className="input-group-text">días</span>
+                          {(empresasCliente.includes("forratuc") || !empresasCliente.includes("avicola")) && (
+                            <div className="col-md-6">
+                              <label htmlFor="plazoPago" className="form-label small mb-1">Plazo de pago{sufijoForratuc}</label>
+                              <div className="input-group">
+                                <input type="number" min="0" step="1" className="form-control" id="plazoPago" name="plazoPago"
+                                  value={formData.plazoPago} onChange={handleChange} placeholder="Sin plazo" />
+                                <span className="input-group-text">días</span>
+                              </div>
                             </div>
-                          </div>
+                          )}
+                          {empresasCliente.includes("avicola") && (
+                            <>
+                              <div className="col-md-6">
+                                <label htmlFor="topeCuentaCorrienteAvicola" className="form-label small mb-1">Límite de crédito{sufijoAvicola}</label>
+                                <div className="input-group">
+                                  <span className="input-group-text">$</span>
+                                  <input type="number" min="0" step="0.01" className="form-control" id="topeCuentaCorrienteAvicola" name="topeCuentaCorrienteAvicola"
+                                    value={formData.topeCuentaCorrienteAvicola} onChange={handleChange} placeholder="Sin límite" />
+                                </div>
+                                <div className="form-text">Vacío = sin límite. Pasado, la orden de carga del frigorífico pide autorización.</div>
+                              </div>
+                              <div className="col-md-6">
+                                <label htmlFor="plazoPagoAvicola" className="form-label small mb-1">Plazo de pago{sufijoAvicola}</label>
+                                <div className="input-group">
+                                  <input type="number" min="0" step="1" className="form-control" id="plazoPagoAvicola" name="plazoPagoAvicola"
+                                    value={formData.plazoPagoAvicola} onChange={handleChange} placeholder="Sin plazo" />
+                                  <span className="input-group-text">días</span>
+                                </div>
+                                <div className="form-text">Vacío = no se controla la mora.</div>
+                              </div>
+                            </>
+                          )}
                           <div className="col-md-6">
                             <label htmlFor="responsableComercial" className="form-label small mb-1">Responsable comercial</label>
                             <input type="text" className="form-control" id="responsableComercial" name="responsableComercial" list="responsables-comerciales"
@@ -716,11 +759,26 @@ const ClientesPage = () => {
                           </div>
                           {empresasCliente.includes("forratuc") && listasForratuc && (
                             <div className="col-md-6">
-                              <label htmlFor="listaPrecioForratuc" className="form-label small mb-1">Lista de precios y bonificaciones</label>
+                              <label htmlFor="listaPrecioForratuc" className="form-label small mb-1">Lista de precios de Forratuc</label>
                               <select className="form-select" id="listaPrecioForratuc" name="listaPrecioForratuc"
                                 value={formData.listaPrecioForratuc} onChange={handleChange}>
                                 <option value="">Se elige en su primera venta</option>
                                 {listasForratuc.map((l) => (
+                                  <option key={l._id} value={l._id}>
+                                    {l.nombre}{l.tipo === "descuento" ? ` (${l.porcentaje}% menos)` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                          {/* Lista de la Avícola (2026-12-08): valoriza sus órdenes de carga del frigorífico. */}
+                          {empresasCliente.includes("avicola") && listasAvicola && (
+                            <div className="col-md-6">
+                              <label htmlFor="listaPrecioAvicola" className="form-label small mb-1">Lista de precios de la Avícola</label>
+                              <select className="form-select" id="listaPrecioAvicola" name="listaPrecioAvicola"
+                                value={formData.listaPrecioAvicola} onChange={handleChange}>
+                                <option value="">{listasAvicola.find((l) => l.porDefecto)?.nombre || "Precio de lista"} (la principal)</option>
+                                {listasAvicola.filter((l) => !l.porDefecto).map((l) => (
                                   <option key={l._id} value={l._id}>
                                     {l.nombre}{l.tipo === "descuento" ? ` (${l.porcentaje}% menos)` : ""}
                                   </option>

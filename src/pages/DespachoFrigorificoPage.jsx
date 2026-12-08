@@ -23,6 +23,8 @@ import Swal from "sweetalert2";
 import { exportarTablaExcel } from "../utils/exportarExcel";
 import { CAMARAS, camaraLbl, estiloCamara, bordeCamara } from "../utils/camaras";
 import { FranjaCamara, FiltroCamara } from "../components/CamaraOrigen";
+import AutorizacionesForratuc from "../components/forratuc/AutorizacionesForratuc";
+import { manejarAutorizacion } from "../utils/forratuc/autorizacionForratuc";
 
 const TIPOS_TROZADO = [
   { tipo: "filet",   label: "Filet"      },
@@ -341,9 +343,10 @@ const NuevaOrdenModal = ({ onClose, onCreada }) => {
     }
 
     setSaving(true);
-    try {
-
-      const despacho = await crearDespachoFrigorifico({
+    // Cliente bloqueado en la cuenta corriente de la Avícola (2026-12-08): el
+    // superadmin confirma (`autorizar`), los demás piden la autorización.
+    const emitir = async (extra = {}) => {
+      const despacho = await crearDespachoFrigorifico({ ...extra,
         fecha:            ajustarFechaParaGuardar(form.fecha),
         camara,
         turno,
@@ -356,7 +359,14 @@ const NuevaOrdenModal = ({ onClose, onCreada }) => {
         camion:           modalidad === "delivery_chofer" ? (camionSel || undefined) : undefined,
       });
       onCreada(despacho);
+    };
+    try {
+      await emitir();
     } catch (err) {
+      const reintentar = async (extra) => {
+        try { await emitir(extra); } catch (e) { Swal.fire("Error", e.message || "No se pudo crear la orden.", "error"); }
+      };
+      if (await manejarAutorizacion(err, reintentar)) return;
       Swal.fire("Error", err.message || "No se pudo crear la orden.", "error");
     } finally {
       setSaving(false);
@@ -1238,6 +1248,9 @@ const DespachoFrigorificoPage = () => {
   return (
     <Layout>
       <div className="container-fluid">
+
+        {/* Pedidos de autorización por clientes bloqueados en la cta. cte. de la Avícola (08/12). */}
+        <AutorizacionesForratuc tipo="orden_carga_bloqueada" />
 
         <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
           <h1 className="h3 mb-0">

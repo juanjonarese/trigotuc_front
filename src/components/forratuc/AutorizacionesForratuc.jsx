@@ -27,6 +27,8 @@ const ESTADO = {
 const queSePide = (a) =>
   a.tipo === "venta_bloqueada"
     ? <>Venta en cuenta corriente a <strong>{a.clienteNombre}</strong> por hasta <strong>{pesos(a.importe)}</strong></>
+    : a.tipo === "orden_carga_bloqueada"
+    ? <>Orden de carga del frigorífico para <strong>{a.clienteNombre}</strong> por hasta <strong>{pesos(a.importe)}</strong></>
     : <>Cobro de <strong>{a.clienteNombre}</strong> con fecha <strong>{fechaDia(a.fecha)}</strong></>;
 
 const AutorizacionesForratuc = ({ tipo, recargar = 0 }) => {

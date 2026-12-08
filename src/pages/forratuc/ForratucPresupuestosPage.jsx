@@ -18,6 +18,7 @@ import {
   obtenerConstantesPresupuesto,
   obtenerStockForratuc,
   obtenerListasPreciosForratuc,
+  obtenerListasPreciosAvicola,
   obtenerProductosForratuc,
   obtenerPresupuestosForratuc,
   crearPresupuestoForratuc,
@@ -95,6 +96,9 @@ const ForratucPresupuestosPage = () => {
   const [constantes, setConstantes] = useState(null);
   const [stockAlimento, setStockAlimento] = useState(null);
   const [listas, setListas] = useState([]);
+  // Las de la Avícola (2026-12-08): lo avícola (pollo, huevo, pollitos) toma el
+  // precio de la lista avícola del cliente o de la principal.
+  const [listasAvicola, setListasAvicola] = useState([]);
   const [productos, setProductos] = useState([]);
 
   // ── Formulario ──
@@ -123,6 +127,10 @@ const ForratucPresupuestosPage = () => {
   // Lista de precios: la por defecto, hasta que se elija otra.
   const [listaId, setListaId] = useState("");
   const [listaTocada, setListaTocada] = useState(false);
+  // Flete (2026-12-08, pedido del cliente): por bolsa según el tramo de km, en un
+  // renglón aparte. bolsas/precio se proponen y se corrigen (…Tocado).
+  const fleteVacio = { activo: false, tramo: "", bolsas: "", bolsasTocadas: false, precio: "", precioTocado: false };
+  const [flete, setFlete] = useState(fleteVacio);
 
   // ── Emitidos ──
   const [desde, setDesde] = useState(obtenerFechaHoy());
@@ -169,6 +177,7 @@ const ForratucPresupuestosPage = () => {
         obtenerListasPreciosForratuc().catch(() => []),
         obtenerProductosForratuc({ soloActivos: true }),
       ]);
+      obtenerListasPreciosAvicola().then((l) => setListasAvicola(Array.isArray(l) ? l : [])).catch(() => setListasAvicola([]));
       setProductos(Array.isArray(prods) ? prods : []);
       setStockAlimento(stockForratuc?.alimento || null);
       setListas(Array.isArray(lts) ? lts : []);
@@ -233,7 +242,7 @@ const ForratucPresupuestosPage = () => {
 
   // Carga un presupuesto emitido en el formulario (2026-11-12).
   const abrirEditar = (p) => {
-    if (p.lineas.some((l) => !l.productoClave))
+    if (p.lineas.some((l) => !l.productoClave && l.clase !== "flete"))
       return Swal.fire("No se puede editar", `El presupuesto ${p.numero} es del formato anterior a los productos con código.`, "info");
     if (pendientePorPresupuesto.has(String(p._id)))
       return Swal.fire("Ya hay un pedido", `El presupuesto ${p.numero} ya tiene un pedido de edición esperando la respuesta del superadmin.`, "info");
@@ -249,7 +258,11 @@ const ForratucPresupuestosPage = () => {
       setClienteId("");
       setClienteNombre(p.clienteNombre || "");
     }
-    setRenglones(p.lineas.map((l) => ({
+    const lineaFlete = p.lineas.find((l) => l.clase === "flete");
+    setFlete(lineaFlete
+      ? { activo: true, tramo: lineaFlete.producto, bolsas: String(lineaFlete.cantidad), bolsasTocadas: true, precio: String(lineaFlete.precioUnitario), precioTocado: true }
+      : fleteVacio);
+    setRenglones(p.lineas.filter((l) => l.clase !== "flete").map((l) => ({
       id: siguienteId++,
       codigo: l.codigo || "",
       producto: l.productoClave,
@@ -364,7 +377,20 @@ const ForratucPresupuestosPage = () => {
     if (!p) return 0;
     return redondear((Number(r.cantidad) || 0) * (Number(r.precio) || 0));
   };
-  const total = redondear(renglones.reduce((a, r) => a + importeDe(r), 0));
+  // Flete (2026-12-08): bolsas = las que lleva (los productos que se venden por
+  // bolsa) y el valor por bolsa, de la lista de Forratuc elegida; los dos se
+  // corrigen a mano. Primero se propone el último tramo que se le cobró.
+  const tramosFlete = constantes?.tramosFlete || [];
+  const bolsasQueLleva = renglones.reduce(
+    (a, r) => a + (productoPorClave[r.producto]?.unidadVenta === "bolsa" ? Number(r.cantidad) || 0 : 0), 0);
+  const precioFleteLista = (tramo) => {
+    const v = listas.find((l) => l._id === listaId)?.preciosResueltos?.[tramo];
+    return v == null ? "" : String(v);
+  };
+  const fleteBolsas = flete.bolsasTocadas ? flete.bolsas : String(bolsasQueLleva || "");
+  const fletePrecio = flete.precioTocado ? flete.precio : precioFleteLista(flete.tramo);
+  const fleteImporte = flete.activo ? redondear((Number(fleteBolsas) || 0) * (Number(fletePrecio) || 0)) : 0;
+  const total = redondear(renglones.reduce((a, r) => a + importeDe(r), 0) + fleteImporte);
 
   const mediosPago = constantes?.mediosPago || [];
   const formasPago = constantes?.formasPago || [];
@@ -462,8 +488,13 @@ const ForratucPresupuestosPage = () => {
     if (!listaTocada) setListaId(listaPorDefecto?._id || "");
   }, [listaPorDefecto, listaTocada]);
   const lista = listas.find((l) => l._id === listaId) || null;
+  // La de la Avícola: la del cliente del padrón o la principal.
+  const listaAvicola =
+    (clienteElegido?.listaPrecioAvicola && listasAvicola.find((l) => l._id === String(clienteElegido.listaPrecioAvicola))) ||
+    listasAvicola.find((l) => l.porDefecto) || null;
   const precioDeLista = (clave) => {
-    const p = clave ? lista?.preciosResueltos?.[clave] : undefined;
+    const deLaAvicola = productoPorClave[clave]?.empresa === "avicola";
+    const p = clave ? (deLaAvicola ? listaAvicola : lista)?.preciosResueltos?.[clave] : undefined;
     return p == null ? "" : String(p);
   };
   // Al cambiar de lista se re-proponen los precios que no se tocaron a mano.
@@ -472,7 +503,7 @@ const ForratucPresupuestosPage = () => {
       prev.map((r) => (r.producto && !r.precioTocado ? { ...r, precio: precioDeLista(r.producto) } : r))
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listaId, listas]);
+  }, [listaId, listas, listaAvicola?._id]);
 
   const setRenglon = (id, cambios) =>
     setRenglones((prev) => prev.map((r) => (r.id === id ? { ...r, ...cambios } : r)));
@@ -626,6 +657,7 @@ const ForratucPresupuestosPage = () => {
     setOperacionMP("");
     setPagoQr(null);
     setListaTocada(false);
+    setFlete(fleteVacio);
   };
 
   const emitir = async (e) => {
@@ -656,6 +688,14 @@ const ForratucPresupuestosPage = () => {
         return Swal.fire("Stock insuficiente", `${p.nombre}: hay ${fmt(disponibleDe(r))} ${unidadCantidad(p)}.`, "error");
     }
 
+    if (flete.activo) {
+      if (!flete.tramo) return Swal.fire("Flete", "Elegí el tramo del flete.", "warning");
+      if (!(Number(fleteBolsas) > 0) || !Number.isInteger(Number(fleteBolsas)))
+        return Swal.fire("Flete", "Poné cuántas bolsas lleva (número entero).", "warning");
+      if (fletePrecio === "" || !(Number(fletePrecio) >= 0))
+        return Swal.fire("Flete", "Poné el valor del flete por bolsa (no está en la lista elegida).", "warning");
+    }
+
     if (pagoQr) {
       const conMp = formaPago === "mercado_pago" ? total : formaPago === "combinado" ? Number(importeMP) || 0 : 0;
       if (!conMp)
@@ -682,6 +722,10 @@ const ForratucPresupuestosPage = () => {
       if (p.rubro === "trozado") linea.kgCaja = kgCajaDe(p);
       return linea;
     });
+    // El flete va en un renglón aparte, debajo de la mercadería.
+    if (flete.activo)
+      lineas.push({ clase: "flete", producto: flete.tramo, cantidad: Number(fleteBolsas), precioUnitario: Number(fletePrecio) });
+    const hayAvicola = usados.some((r) => productoPorClave[r.producto]?.empresa === "avicola");
 
     const datos = {
       fecha,
@@ -701,6 +745,7 @@ const ForratucPresupuestosPage = () => {
             operacion: formaPago === "mercado_pago" ? operacionMP.trim() || undefined : undefined,
           }),
       listaPrecio: listaId || undefined,
+      listaPrecioAvicola: hayAvicola ? listaAvicola?._id : undefined,
       pagoQr: pagoQr?._id || undefined,
       observaciones: observaciones.trim() || undefined,
     };
@@ -1033,6 +1078,11 @@ const ForratucPresupuestosPage = () => {
                     {listas.length === 0 && (
                       <div className="form-text">Todavía no hay listas: se arman en <em>Listas de precios</em>.</div>
                     )}
+                    {listaAvicola && (
+                      <div className="form-text" title="Lo avícola toma el precio de las listas de la Avícola: la del cliente o la principal.">
+                        Pollo, huevo y pollitos: <strong>{listaAvicola.nombre}</strong> (Avícola)
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1138,6 +1188,58 @@ const ForratucPresupuestosPage = () => {
                       })}
                     </tbody>
                     <tfoot>
+                      {/* Flete (2026-12-08): por bolsa según los km, debajo de la mercadería. */}
+                      <tr className={flete.activo ? "table-light" : ""}>
+                        <td colSpan={2}>
+                          <div className="form-check mb-0">
+                            <input className="form-check-input" type="checkbox" id="flete-cliente" checked={flete.activo}
+                              onChange={(e) => setFlete(e.target.checked
+                                ? { ...fleteVacio, activo: true, tramo: (tramosFlete.some((t) => t.clave === clienteElegido?.ultimoFleteForratuc) && clienteElegido.ultimoFleteForratuc) || tramosFlete[0]?.clave || "" }
+                                : fleteVacio)} />
+                            <label className="form-check-label small fw-semibold" htmlFor="flete-cliente">
+                              <i className="bi bi-truck me-1"></i>Flete a cargo del cliente
+                            </label>
+                          </div>
+                          {flete.activo && (
+                            <select className="form-select form-select-sm mt-1" value={flete.tramo}
+                              onChange={(e) => setFlete((f) => ({ ...f, tramo: e.target.value, precioTocado: false }))}>
+                              {[...tramosFlete]
+                                .sort((a, b) => (b.clave === clienteElegido?.ultimoFleteForratuc) - (a.clave === clienteElegido?.ultimoFleteForratuc))
+                                .map((t) => (
+                                  <option key={t.clave} value={t.clave}>
+                                    {t.etiqueta}{t.clave === clienteElegido?.ultimoFleteForratuc ? " — el último que se le cobró" : ""}
+                                  </option>
+                                ))}
+                            </select>
+                          )}
+                        </td>
+                        {flete.activo ? (
+                          <>
+                            <td className="small text-muted">Lleva {fmt(bolsasQueLleva)} bolsas</td>
+                            <td>
+                              <div className="input-group input-group-sm">
+                                <input type="number" min="1" step="1" className="form-control text-end sin-flechas" value={fleteBolsas}
+                                  onChange={(e) => setFlete((f) => ({ ...f, bolsas: e.target.value, bolsasTocadas: true }))} />
+                                <span className="input-group-text">bolsas</span>
+                              </div>
+                            </td>
+                            <td></td>
+                            <td>
+                              <div className="input-group input-group-sm">
+                                <span className="input-group-text">$</span>
+                                <input type="number" min="0" step="0.01" className="form-control text-end sin-flechas" value={fletePrecio}
+                                  placeholder="por bolsa"
+                                  onChange={(e) => setFlete((f) => ({ ...f, precio: e.target.value, precioTocado: true }))} />
+                              </div>
+                              {fletePrecio === "" && <div className="form-text text-danger">No está en la lista: ponelo a mano.</div>}
+                            </td>
+                            <td className="text-end fw-semibold">{pesos(fleteImporte)}</td>
+                            <td></td>
+                          </>
+                        ) : (
+                          <td colSpan={6}></td>
+                        )}
+                      </tr>
                       <tr>
                         <td colSpan={6}>
                           <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setRenglones((p) => [...p, renglonVacio()])}>

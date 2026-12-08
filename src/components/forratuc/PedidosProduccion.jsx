@@ -3,9 +3,13 @@ import Swal from "sweetalert2";
 import { escapeHtml } from "../../utils/escapeHtml";
 import { grupoDeposito, vaEnDeposito } from "../../utils/forratuc/conteoStock";
 import { imprimirPedidoProduccion } from "../../utils/forratuc/imprimirForratuc";
+import BuscadorCliente from "../BuscadorCliente";
+import { clienteDeEmpresa } from "../../utils/empresas";
+import { obtenerFechaHoy } from "../../utils/dateUtils";
 import {
   obtenerDepositoProduccion, listarPedidosProduccion, crearPedidoProduccion,
   enviarPedidoProduccion, recibirPedidoProduccion, anularPedidoProduccion,
+  entregarPedidoProduccion, deshacerEntregaPedidoProduccion, obtenerClientes,
 } from "../../services/api";
 
 /**
@@ -24,7 +28,12 @@ import {
  * El mismo componente en las dos puntas: `lado="forratuc"` (pantalla Pedidos a
  * Producción: pedir, recibir, anular) y `lado="produccion"` (solapa de la
  * pantalla Producción: ver y enviar).
+ *
+ * Para un cliente (2026-12-08, pedido del cliente): al pedir se elige el cliente
+ * o "Reposición". El de un cliente, ya recibido en la Forrajería, queda "para
+ * entregar" hasta que se marca Entregado (reparto) o Retiró en el local.
  */
+const MODO_ENTREGA = { reparto: "Entregado en el reparto", retiro: "Retiró en el local" };
 const UNIDAD = { bolsa: ["bolsa", "bolsas"], unidad: ["unidad", "unidades"], caja: ["caja", "cajas"], maple: ["maple", "maples"] };
 const cant = (n, unidad) => {
   if (n == null) return "—";
@@ -46,7 +55,10 @@ let siguiente = 1;
 const renglonVacio = () => ({ id: siguiente++, producto: "", cantidad: "" });
 
 // ── Modal: pedir (Forratuc), enviar (Producción) o recibir (Forratuc) ───────
-const PedidoModal = ({ modo, pedido, productos, origenes, onClose, onListo }) => {
+const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onListo }) => {
+  // Para quién (08/12): "" = reposición.
+  const [paraCliente, setParaCliente] = useState(false);
+  const [clienteId, setClienteId] = useState("");
   // De qué depósito sale: al pedir se elige; al enviar/recibir, el del pedido.
   const [origen, setOrigen] = useState(pedido?.origen || "planta");
   const etiquetaOrigen = (origenes || []).find((o) => o.key === origen)?.etiqueta || pedido?.origenEtiqueta || "Depósito Producción";
@@ -83,12 +95,15 @@ const PedidoModal = ({ modo, pedido, productos, origenes, onClose, onListo }) =>
     if (modo === "pedir") {
       const usados = renglones.filter((r) => r.producto || r.cantidad);
       if (usados.length === 0) return Swal.fire("Sin productos", "Cargá al menos un producto.", "warning");
+      if (paraCliente && !clienteId) return Swal.fire("Falta el cliente", "Elegí el cliente, o marcá Reposición.", "warning");
       for (const [i, r] of usados.entries()) {
         if (!r.producto) return Swal.fire("Falta el producto", `Renglón ${i + 1}: elegí el producto.`, "warning");
         if (!entero(r.cantidad, 1)) return Swal.fire("Cantidad", `Renglón ${i + 1}: de 1 en adelante, sin decimales.`, "warning");
       }
-      confirmar = `Le pedís a Producción, del ${escapeHtml(etiquetaOrigen)}:<br>${usados.map((r) => `${escapeHtml(cant(Number(r.cantidad), porKey[r.producto]?.unidad))} ${escapeHtml(porKey[r.producto]?.etiqueta || "")}`).join("<br>")}`;
-      accion = () => crearPedidoProduccion({ origen, observaciones: texto.trim(), lineas: usados.map((r) => ({ producto: r.producto, cantidad: Number(r.cantidad) })) });
+      const nombreCliente = paraCliente ? clientes.find((c) => String(c._id) === String(clienteId))?.razonSocial : null;
+      confirmar = `${nombreCliente ? `Para <strong>${escapeHtml(nombreCliente)}</strong>.<br>` : "Reposición del depósito.<br>"}Le pedís a Producción, del ${escapeHtml(etiquetaOrigen)}:<br>`;
+      confirmar += `${usados.map((r) => `${escapeHtml(cant(Number(r.cantidad), porKey[r.producto]?.unidad))} ${escapeHtml(porKey[r.producto]?.etiqueta || "")}`).join("<br>")}`;
+      accion = () => crearPedidoProduccion({ origen, cliente: paraCliente ? clienteId : null, observaciones: texto.trim(), lineas: usados.map((r) => ({ producto: r.producto, cantidad: Number(r.cantidad) })) });
     } else {
       const campo = modo === "enviar" ? "enviado" : "recibido";
       for (const l of pedido.lineas) {
@@ -143,6 +158,20 @@ const PedidoModal = ({ modo, pedido, productos, origenes, onClose, onListo }) =>
             <div className="modal-body">
               {modo === "pedir" ? (
                 <>
+                  <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <label className="form-label fw-semibold small mb-0">Para</label>
+                    <div className="btn-group btn-group-sm" role="group">
+                      <button type="button" className={`btn ${!paraCliente ? "btn-primary" : "btn-outline-primary"}`}
+                        onClick={() => { setParaCliente(false); setClienteId(""); }}>Reposición</button>
+                      <button type="button" className={`btn ${paraCliente ? "btn-primary" : "btn-outline-primary"}`}
+                        onClick={() => setParaCliente(true)}>Un cliente</button>
+                    </div>
+                    {paraCliente && (
+                      <div className="flex-grow-1" style={{ minWidth: 260 }}>
+                        <BuscadorCliente clientes={clientes || []} value={clienteId} onChange={setClienteId} placeholder="Buscá el cliente..." />
+                      </div>
+                    )}
+                  </div>
                   <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <label className="form-label fw-semibold small mb-0">Sale de</label>
                     <div className="btn-group btn-group-sm" role="group">
@@ -262,6 +291,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
   const [pedidos, setPedidos] = useState([]);
   const [productos, setProductos] = useState([]);
   const [origenes, setOrigenes] = useState([]);
+  const [clientes, setClientes] = useState([]);
   const [verTodos, setVerTodos] = useState(false);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null); // { modo, pedido }
@@ -273,7 +303,8 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
         listarPedidosProduccion(verTodos ? {} : { abiertos: true }),
         obtenerDepositoProduccion().catch(() => null),
       ]);
-      setPedidos(lista);
+      // Producción no ve el seguimiento de la entrega: lo suyo es preparar y enviar.
+      setPedidos(esForratuc || verTodos ? lista : lista.filter((p) => p.estado === "pendiente" || p.estado === "enviado"));
       setProductos(dep?.productos || []);
       setOrigenes(dep?.origenesPedido || []);
     } catch (err) {
@@ -281,8 +312,51 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
     } finally {
       setLoading(false);
     }
-  }, [verTodos]);
+  }, [verTodos, esForratuc]);
   useEffect(() => { cargar(); }, [cargar]);
+  useEffect(() => {
+    if (!esForratuc) return;
+    obtenerClientes()
+      .then((cls) => setClientes((Array.isArray(cls) ? cls : cls?.clientes || []).filter((c) => clienteDeEmpresa(c, "forratuc"))
+        .sort((a, b) => String(a.razonSocial || "").localeCompare(String(b.razonSocial || "")))))
+      .catch(() => setClientes([]));
+  }, [esForratuc]);
+
+  // Entrega al cliente (08/12): en el reparto o la retiró en el local.
+  const entregar = async (p, modo) => {
+    const { value, isConfirmed } = await Swal.fire({
+      title: `${MODO_ENTREGA[modo]} — ${escapeHtml(p.numero)}`,
+      html: `<div class="text-start small mb-2">Para <strong>${escapeHtml(p.clienteNombre)}</strong>.</div>
+        <label class="form-label small mb-1 d-block text-start">Fecha</label>
+        <input id="entrega-fecha" type="date" class="form-control mb-2" value="${obtenerFechaHoy()}" max="${obtenerFechaHoy()}">
+        <input id="entrega-obs" class="form-control" maxlength="200" placeholder="${modo === "retiro" ? "Quién retiró (opcional)" : "Observaciones (opcional)"}">`,
+      showCancelButton: true, confirmButtonText: "Guardar", cancelButtonText: "Volver",
+      preConfirm: () => ({
+        fecha: document.getElementById("entrega-fecha").value,
+        observaciones: document.getElementById("entrega-obs").value,
+      }),
+    });
+    if (!isConfirmed) return;
+    try {
+      await entregarPedidoProduccion(p.id, { modo, ...value });
+      cargar();
+    } catch (err) {
+      Swal.fire("Error", err.message || "No se pudo guardar la entrega.", "error");
+    }
+  };
+  const deshacerEntrega = async (p) => {
+    const { isConfirmed } = await Swal.fire({
+      title: `¿Deshacer la entrega del ${escapeHtml(p.numero)}?`, text: "Vuelve a quedar para entregar.",
+      icon: "question", showCancelButton: true, confirmButtonText: "Deshacer", cancelButtonText: "Volver",
+    });
+    if (!isConfirmed) return;
+    try {
+      await deshacerEntregaPedidoProduccion(p.id);
+      cargar();
+    } catch (err) {
+      Swal.fire("Error", err.message || "No se pudo deshacer.", "error");
+    }
+  };
 
   const anular = async (p) => {
     const { value: motivo, isConfirmed } = await Swal.fire({
@@ -302,12 +376,14 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
 
   const pendientes = pedidos.filter((p) => p.estado === "pendiente").length;
   const enCamino = pedidos.filter((p) => p.estado === "enviado").length;
+  const paraEntregar = pedidos.filter((p) => p.paraEntregar).length;
 
   return (
     <>
       <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
         <span className="badge bg-warning text-dark">{pendientes} por preparar</span>
         <span className="badge bg-info text-dark">{enCamino} en camino</span>
+        {esForratuc && <span className="badge bg-primary">{paraEntregar} para entregar al cliente</span>}
         <div className="form-check form-switch ms-2 mb-0">
           <input className="form-check-input" type="checkbox" id={`verTodos-${lado}`} checked={verTodos} onChange={(e) => setVerTodos(e.target.checked)} />
           <label className="form-check-label small" htmlFor={`verTodos-${lado}`}>Ver también los recibidos y anulados</label>
@@ -345,6 +421,21 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
                     {p.conDiferencia && <span className="badge bg-danger-subtle text-danger-emphasis">con diferencia</span>}
                     <span className="small text-muted ms-auto">{dia(p.fecha)} · pidió {p.pedidoPorNombre || "—"}</span>
                   </div>
+                  <div className="px-3 pt-2 small">
+                    {p.clienteNombre ? (
+                      <>
+                        <i className="bi bi-person me-1"></i>Para <strong>{p.clienteNombre}</strong>
+                        {p.paraEntregar && <span className="badge bg-primary ms-2">Para entregar</span>}
+                        {p.entrega && (
+                          <span className="badge bg-success-subtle text-success-emphasis ms-2">
+                            {MODO_ENTREGA[p.entrega.modo]} el {dia(p.entrega.fecha)}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted"><i className="bi bi-box-seam me-1"></i>Reposición del depósito</span>
+                    )}
+                  </div>
                   <div className="card-body py-2">
                     <table className="table table-sm small mb-2">
                       <thead><tr><th>Producto</th><th className="text-end">Pedido</th><th className="text-end">Enviado</th><th className="text-end">Recibido</th></tr></thead>
@@ -363,6 +454,14 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
                       {p.observaciones && <div><strong>Pedido:</strong> {p.observaciones}</div>}
                       {p.enviadoEn && <div>Enviado {fechaHora(p.enviadoEn)} por {p.enviadoPorNombre}{p.observacionesEnvio ? ` — ${p.observacionesEnvio}` : ""}</div>}
                       {p.recibidoEn && <div>Recibido {fechaHora(p.recibidoEn)} por {p.recibidoPorNombre}{p.motivoDiferencia ? ` — ${p.motivoDiferencia}` : ""}</div>}
+                      {p.entrega && (
+                        <div>
+                          {MODO_ENTREGA[p.entrega.modo]} el {dia(p.entrega.fecha)} (cargó {p.entregaPorNombre || "—"}){p.entrega.observaciones ? ` — ${p.entrega.observaciones}` : ""}
+                          {esForratuc && (
+                            <button type="button" className="btn btn-link btn-sm p-0 ms-2 align-baseline" onClick={() => deshacerEntrega(p)}>deshacer</button>
+                          )}
+                        </div>
+                      )}
                       {p.anuladoEn && <div>Anulado {fechaHora(p.anuladoEn)} por {p.anuladoPorNombre}{p.motivoAnulacion ? ` — ${p.motivoAnulacion}` : ""}</div>}
                     </div>
                   </div>
@@ -381,7 +480,17 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
                     <button className="btn btn-outline-dark btn-sm" onClick={() => imprimirPedidoProduccion(p)}>
                       <i className="bi bi-printer me-1"></i>{p.estado === "pendiente" ? "Imprimir pedido" : "Remito"}
                     </button>
-                    {esForratuc && p.estado !== "anulado" && (
+                    {esForratuc && p.paraEntregar && (
+                      <>
+                        <button className="btn btn-primary btn-sm" onClick={() => entregar(p, "reparto")}>
+                          <i className="bi bi-truck me-1"></i>Entregado (reparto)
+                        </button>
+                        <button className="btn btn-outline-primary btn-sm" onClick={() => entregar(p, "retiro")}>
+                          <i className="bi bi-shop me-1"></i>Retiró en el local
+                        </button>
+                      </>
+                    )}
+                    {esForratuc && p.estado !== "anulado" && !p.entrega && (
                       <button className="btn btn-outline-danger btn-sm" onClick={() => anular(p)}>Anular</button>
                     )}
                   </div>
@@ -398,6 +507,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
           pedido={modal.pedido}
           productos={productos}
           origenes={origenes}
+          clientes={clientes}
           onClose={() => setModal(null)}
           onListo={() => { setModal(null); cargar(); }}
         />

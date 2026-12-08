@@ -83,6 +83,21 @@ const MenuAvicola = ({ ctx, grupo }) => {
         </a>
       )}
 
+      {/* Listas de precios (2026-12-08): pollo, trozado, huevo y pollitos. Hasta
+          ese día estaban en las listas de Forratuc. */}
+      {tienePermiso("avicola.listas-precios") && (
+        <a
+          href="#"
+          className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
+            isActive("/avicola/listas-precios") ? "text-white" : "text-white-50"
+          }`}
+          onClick={(e) => { e.preventDefault(); navigate("/avicola/listas-precios"); }}
+        >
+          <i className="bi bi-tags fs-5"></i>
+          <span>Listas de precios</span>
+        </a>
+      )}
+
       {/* Cuentas corrientes (2026-12-03): saldos de clientes del sistema
           anterior + cobros. ⚠️ Solo superadmin mientras se prueba. */}
       {tienePermiso("avicola.cuentas-corrientes") && (

@@ -6,7 +6,7 @@ import RegistrarPagoModal from "../components/forratuc/RegistrarPagoModal";
 import { formatearFechaLocal } from "../utils/dateUtils";
 import { escapeHtml } from "../utils/escapeHtml";
 import { clienteDeEmpresa } from "../utils/empresas";
-import { imprimirReciboAvicola } from "../utils/imprimirCtaCteAvicola";
+import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
 import {
   obtenerClientes,
   obtenerConstantesCtaCteAvicola,
@@ -15,6 +15,7 @@ import {
   registrarCobroAvicola,
   anularCobroAvicola,
   anularComprobanteAvicola,
+  ponerPreciosComprobanteAvicola,
 } from "../services/api";
 
 /**
@@ -22,7 +23,11 @@ import {
  *
  * DEBE = remitos pendientes que vinieron del sistema anterior (saldos al
  * 30/11/2026); HABER = cobros RCA-0001 (y el saldo a favor que traía el
- * cliente). Mismo diseño y mismo modal de pago que la de Forratuc. El saldo lo
+ * cliente). Desde el 08/12 entran también las ÓRDENES DE CARGA del frigorífico
+ * al completarse, valorizadas con la lista avícola del cliente; un renglón sin
+ * precio se completa acá ("Poner precios"), y no se anulan acá (se revierte la
+ * carga). Cada remito se imprime valorizado; cada cobro, su recibo.
+ * Mismo diseño y mismo modal de pago que la de Forratuc. El saldo lo
  * calcula el back. ⚠️ En desarrollo: solo superadmin.
  */
 
@@ -111,6 +116,34 @@ const AvicolaCuentasCorrientesPage = () => {
     }
   };
 
+  // Precios a mano de una orden de carga (los que entraron sin precio, o para corregir).
+  const ponerPrecios = async (m) => {
+    const lineas = (m.documento.lineas || []).filter((l) => l.clave);
+    const vistas = new Set();
+    const unicas = lineas.filter((l) => (vistas.has(l.clave) ? false : vistas.add(l.clave)));
+    const { isConfirmed, value } = await Swal.fire({
+      title: `Precios de la ${escapeHtml(m.numero)}`,
+      html: `<div class="text-start small mb-2">Precio por ${"cajón (entero) o caja (trozado)"}. Vacío = no se toca.</div>` +
+        unicas.map((l, i) => `<div class="d-flex align-items-center gap-2 mb-2 text-start">
+          <label class="flex-grow-1 small" for="pp-${i}">${escapeHtml(l.descripcion)}${l.precioUnitario == null ? ` <span class="badge bg-warning text-dark">sin precio</span>` : ""}</label>
+          <input id="pp-${i}" type="number" min="0" step="0.01" class="form-control form-control-sm" style="width:140px" value="${l.precioUnitario ?? ""}"></div>`).join(""),
+      showCancelButton: true, confirmButtonText: "Guardar precios", cancelButtonText: "Cancelar",
+      preConfirm: () => {
+        const precios = unicas.map((l, i) => ({ clave: l.clave, precioUnitario: document.getElementById(`pp-${i}`).value }))
+          .filter((p) => p.precioUnitario !== "");
+        if (!precios.length) { Swal.showValidationMessage("Poné al menos un precio."); return false; }
+        return precios;
+      },
+    });
+    if (!isConfirmed) return;
+    try {
+      await ponerPreciosComprobanteAvicola(m._id, value);
+      refrescar();
+    } catch (err) {
+      Swal.fire("Error", err.message || "No se pudieron guardar los precios.", "error");
+    }
+  };
+
   const estadoComprobante = new Map((cuenta?.comprobantes || []).map((c) => [String(c._id), c]));
 
   const detalleMovimiento = (m) => {
@@ -119,7 +152,11 @@ const AvicolaCuentasCorrientesPage = () => {
       const e = estadoComprobante.get(String(m._id));
       return (
         <>
-          {(d.lineas || []).map((l) => `${l.producto} × ${l.cantidad}`).join(" · ")}
+          {(d.lineas || []).map((l) => (l.descripcion
+            ? `${l.cantidad} ${l.unidad || ""} ${l.descripcion}${l.precioUnitario == null ? " (sin precio)" : ` × ${pesos(l.precioUnitario)}`}`
+            : `${l.producto} × ${l.cantidad}`)).join(" · ")}
+          {d.sinPrecio && <span className="badge bg-warning text-dark ms-2">falta precio</span>}
+          {d.listaPrecioNombre && <div className="text-muted">Lista: {d.listaPrecioNombre}</div>}
           {d.totalOriginal && d.totalOriginal !== d.total && (
             <div className="text-muted">Remito de {pesos(d.totalOriginal)}; al 30/11 debía {pesos(d.total)}</div>
           )}
@@ -191,8 +228,6 @@ const AvicolaCuentasCorrientesPage = () => {
                     <thead className="table-light">
                       <tr>
                         <th>Cliente</th>
-                        <th className="text-end">Debe</th>
-                        <th className="text-end">Pagos</th>
                         <th className="text-end">Saldo</th>
                         <th>Último movimiento</th>
                       </tr>
@@ -205,8 +240,6 @@ const AvicolaCuentasCorrientesPage = () => {
                             {s.codigo && <span className="text-muted small ms-2">#{s.codigo}</span>}
                             {s.cuit && <span className="text-muted small ms-2">{s.cuit}</span>}
                           </td>
-                          <td className="text-end">{pesos(s.debe)}</td>
-                          <td className="text-end">{pesos(s.haber)}</td>
                           <td className={`text-end fw-bold ${s.saldo > 0 ? "text-danger" : s.saldo < 0 ? "text-success" : ""}`}>
                             {pesos(s.saldo)}
                             {s.saldo < 0 && <div className="small fw-normal">a favor</div>}
@@ -263,7 +296,9 @@ const AvicolaCuentasCorrientesPage = () => {
                           <td className="text-nowrap">{formatearFechaLocal(m.fecha)}</td>
                           <td className="text-nowrap fw-semibold">
                             <span className={`badge me-1 ${m.tipo === "comprobante" ? "bg-secondary" : "bg-success"}`}>
-                              {m.tipo === "comprobante" ? "Remito" : m.documento.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"}
+                              {m.tipo === "comprobante"
+                                ? (m.documento.origen === "orden_carga" ? "Orden de carga" : "Remito")
+                                : m.documento.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"}
                             </span>
                             {m.numero}
                           </td>
@@ -278,9 +313,22 @@ const AvicolaCuentasCorrientesPage = () => {
                                 <i className="bi bi-printer"></i>
                               </button>
                             )}
-                            <button className="btn btn-sm btn-outline-danger" title="Anular" onClick={() => anular(m)}>
-                              <i className="bi bi-x-circle"></i>
-                            </button>
+                            {m.tipo === "comprobante" && (
+                              <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir remito valorizado"
+                                onClick={() => imprimirRemitoAvicola(m.documento, { cliente: cuenta.cliente })}>
+                                <i className="bi bi-printer"></i>
+                              </button>
+                            )}
+                            {m.documento.origen === "orden_carga" ? (
+                              <button className={`btn btn-sm ${m.documento.sinPrecio ? "btn-warning" : "btn-outline-secondary"}`}
+                                title="Poner / corregir precios" onClick={() => ponerPrecios(m)}>
+                                <i className="bi bi-currency-dollar"></i>
+                              </button>
+                            ) : (
+                              <button className="btn btn-sm btn-outline-danger" title="Anular" onClick={() => anular(m)}>
+                                <i className="bi bi-x-circle"></i>
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
