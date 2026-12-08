@@ -51,6 +51,7 @@ const VACIO = {
   exentoIB: false,
   alicuotaIB: "",
   exentoGanancias: false,
+  sinCuentaCorriente: false, // empresa del grupo (08/12)
   topeCuentaCorriente: "",
   plazoPago: "",
   // Los de la Avícola (2026-12-08), separados de los de Forratuc.
@@ -728,6 +729,18 @@ const ClientesPage = () => {
                             </div>
                           )}
                           {empresasCliente.includes("avicola") && (
+                            <div className="col-12">
+                              <div className="form-check">
+                                <input className="form-check-input" type="checkbox" id="sinCuentaCorriente" name="sinCuentaCorriente"
+                                  checked={!!formData.sinCuentaCorriente} onChange={handleChange} />
+                                <label className="form-check-label small" htmlFor="sinCuentaCorriente">
+                                  Empresa del grupo (sin cuenta corriente en la Avícola)
+                                </label>
+                              </div>
+                              <div className="form-text">Sus órdenes de carga quedan registradas, pero no entran a la cuenta corriente ni aparece en el listado.</div>
+                            </div>
+                          )}
+                          {empresasCliente.includes("avicola") && !formData.sinCuentaCorriente && (
                             <>
                               <div className="col-md-6">
                                 <label htmlFor="topeCuentaCorrienteAvicola" className="form-label small mb-1">Límite de crédito{sufijoAvicola}</label>

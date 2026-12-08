@@ -74,7 +74,7 @@ const AvicolaCuentasCorrientesPage = () => {
     obtenerConstantesCtaCteAvicola().then((c) => setMediosPago(c.mediosCobro || [])).catch(() => {});
     obtenerClientes()
       .then((cls) =>
-        setClientes((Array.isArray(cls) ? cls : cls?.clientes || []).filter((c) => clienteDeEmpresa(c, "avicola")).sort((a, b) =>
+        setClientes((Array.isArray(cls) ? cls : cls?.clientes || []).filter((c) => clienteDeEmpresa(c, "avicola") && !c.sinCuentaCorriente).sort((a, b) =>
           String(a.razonSocial || "").localeCompare(String(b.razonSocial || ""))))
       )
       .catch(() => {});
