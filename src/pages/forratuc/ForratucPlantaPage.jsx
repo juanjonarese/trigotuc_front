@@ -25,6 +25,7 @@ import {
   anularTandaElaboracion,
   cerrarOrdenElaboracion,
   anularOrdenElaboracion,
+  listarOrdenesCargaAlimento,
 } from "../../services/api";
 import { imprimirPlanillaDosificacion } from "../../utils/forratuc/imprimirForratuc";
 
@@ -120,6 +121,12 @@ const ForratucPlantaPage = () => {
   const [ajustesMP, setAjustesMP] = useState([]);
   const puedeAjustar = tienePermiso("forratuc.planta.ajustar-insumos");
   const [modal, setModal] = useState(null); // { tipo, ...datos }
+  // Venta a granel (09/12, en desarrollo): las órdenes de carga de clientes por elaborar.
+  const ventaGranel = tienePermiso("forratuc.ordenes-carga");
+  const [ordenesCliente, setOrdenesCliente] = useState([]);
+  const pedirOrdenesCliente = () => listarOrdenesCargaAlimento({ abiertas: "1" })
+    .then((l) => setOrdenesCliente((l || []).filter((o) => o.tipoDestino === "cliente")))
+    .catch(() => setOrdenesCliente([]));
   const [saving, setSaving] = useState(false);
   const [abierta, setAbierta] = useState(null); // orden con las tandas a la vista
 
@@ -167,6 +174,7 @@ const ForratucPlantaPage = () => {
   });
   const etiquetaOrden = (o) => {
     if (o.envase !== "granel") return "Depósito Producción";
+    if (o.destino === "cliente") return `Cliente: ${o.clienteNombre}`; // venta a granel (09/12)
     const d = destinosGranel.find((x) => x.key === o.destino)?.etiqueta || o.destino;
     return `${d}${o.galpones?.length ? ` — galpón ${o.galpones.join(", ")}` : ""}`;
   };
@@ -346,7 +354,9 @@ const ForratucPlantaPage = () => {
                                     {t.bachadas != null && <>{fmt(t.bachadas, 2)} bachadas → </>}
                                     {t.envioAlimento
                                       ? <strong>{fmt(t.kgPesados, 2)} kg en la balanza (envío {t.envioAlimento.numero}{t.envioAlimento.estado === "aceptado" ? ", recibido" : ""})</strong>
-                                      : <strong>{fmt(t.bolsas)} bolsas</strong>}{" "}
+                                      : t.cargadaEn && o.destino === "cliente"
+                                        ? <strong>{fmt(t.kgPesados, 2)} kg en la balanza (a la orden de carga del cliente)</strong>
+                                        : <strong>{fmt(t.bolsas)} bolsas</strong>}{" "}
                                     ({fmt(t.kg, 2)} kg) — usó{" "}
                                     {t.consumos.map((c) => `${c.nombre} ${fmt(c.kg, 2)} kg`).join(" · ")}
                                     {t.registradoPor?.nombreUsuario && <span className="text-muted"> · {t.registradoPor.nombreUsuario}</span>}
@@ -630,12 +640,12 @@ const ForratucPlantaPage = () => {
             <Modal titulo="Nueva planilla de dosificación" ancho="modal-lg" saving={saving} onClose={() => setModal(null)} textoOk="Emitir"
               onSubmit={() => hacer(() => crearOrdenElaboracion({
                 envase: modal.envase, bachadas: Number(modal.bachadas), fecha: modal.fecha, refPedido: modal.refPedido, observaciones: modal.observaciones,
-                ...(granel ? { alimento: modal.alimento, destino: modal.destino, galpones: modal.galpones } : { producto: modal.producto }),
+                ...(granel ? { alimento: modal.alimento, destino: modal.destino, galpones: modal.galpones, ordenCarga: modal.ordenCarga } : { producto: modal.producto }),
               }), "Planilla emitida: le aparece a Producción")}>
               <div className="row g-3">
                 <div className="col-12">
                   <div className="btn-group w-100" role="group">
-                    {[["bolsa", "bi-bag", "En bolsa"], ["granel", "bi-truck", "A granel (camión a la granja)"]].map(([k, ic, txt]) => (
+                    {[["bolsa", "bi-bag", "En bolsa"], ["granel", "bi-truck", ventaGranel ? "A granel (granja o cliente)" : "A granel (camión a la granja)"]].map(([k, ic, txt]) => (
                       <button key={k} type="button" className={`btn btn-sm ${modal.envase === k ? "btn-primary" : "btn-outline-primary"}`} onClick={() => set({ envase: k })}>
                         <i className={`bi ${ic} me-1`}></i>{txt}
                       </button>
@@ -680,11 +690,33 @@ const ForratucPlantaPage = () => {
                 {granel && (
                   <>
                     <div className="col-12 col-md-5">
-                      <label className="form-label fw-semibold small mb-1">Granja</label>
-                      <select className="form-select" value={modal.destino} onChange={(e) => set({ destino: e.target.value, galpones: [] })}>
+                      <label className="form-label fw-semibold small mb-1">{ventaGranel ? "Va a" : "Granja"}</label>
+                      <select className="form-select" value={modal.destino}
+                        onChange={(e) => { set({ destino: e.target.value, galpones: [], ordenCarga: "" }); if (e.target.value === "cliente") pedirOrdenesCliente(); }}>
                         {destinosGranel.map((d) => <option key={d.key} value={d.key}>{d.etiqueta}</option>)}
+                        {ventaGranel && <option value="cliente">Un cliente (venta a granel)</option>}
                       </select>
                     </div>
+                    {modal.destino === "cliente" ? (
+                      <div className="col-12 col-md-7">
+                        <label className="form-label fw-semibold small mb-1">Orden de carga del cliente</label>
+                        {(() => {
+                          const lleva = ordenesCliente.filter((o) => o.lineas.some((l) => l.alimento === modal.alimento));
+                          return lleva.length === 0 ? (
+                            <div className="small text-muted">No hay órdenes de carga pendientes de un cliente con este alimento: emitila en Órdenes de carga.</div>
+                          ) : (
+                            <select className="form-select" value={modal.ordenCarga || ""} onChange={(e) => set({ ordenCarga: e.target.value })} required>
+                              <option value="">— Elegí —</option>
+                              {lleva.map((o) => {
+                                const l = o.lineas.find((x) => x.alimento === modal.alimento);
+                                return <option key={o.id} value={o.id}>{o.numero} · {o.razonSocial} · {fmt(l.kg)} kg</option>;
+                              })}
+                            </select>
+                          );
+                        })()}
+                        <div className="form-text">Al cargar el camión, los kg de la balanza van a esa orden y de ahí se hace el presupuesto.</div>
+                      </div>
+                    ) : (
                     <div className="col-12 col-md-7">
                       <label className="form-label fw-semibold small mb-1">Galpones</label>
                       <div className="d-flex flex-wrap gap-1">
@@ -695,6 +727,7 @@ const ForratucPlantaPage = () => {
                         ))}
                       </div>
                     </div>
+                    )}
                   </>
                 )}
                 <div className="col-12">

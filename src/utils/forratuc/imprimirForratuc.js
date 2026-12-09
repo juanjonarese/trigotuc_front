@@ -195,7 +195,7 @@ const duplicado = (copia, entraEnMedia, segunda = copia) =>
 
 // "2 cajones · 40 kg" para el pollo; "3 maples", "5 bolsas", etc. para el resto.
 const cantidadDeLinea = (l) =>
-  l.kg != null
+  l.kg != null && l.unidad !== "kg" // el granel (09/12) ya va en kg
     ? `${fmt(l.cantidad)} ${escapeHtml(l.unidad)}<br/><span class="gris">${fmt(l.kg)} kg</span>`
     : `${fmt(l.cantidad)} ${escapeHtml(l.unidad)}`;
 
@@ -932,7 +932,9 @@ const ESTILOS_PLANILLA = `
 export const imprimirPlanillaDosificacion = (orden, { destinos = [] } = {}) => {
   const n = (x, d = 2) => Number(x || 0).toLocaleString("es-AR", { maximumFractionDigits: d });
   const granel = orden.envase === "granel";
-  const destino = destinos.find((d) => d.key === orden.destino)?.etiqueta || orden.destino || "";
+  const destino = orden.destino === "cliente" // venta a granel (09/12)
+    ? `Cliente: ${orden.clienteNombre || ""}`
+    : destinos.find((d) => d.key === orden.destino)?.etiqueta || orden.destino || "";
   const ordenTxt = granel
     ? `${destino}${orden.galpones?.length ? ` — galpón ${orden.galpones.join(", ")}` : ""}`
     : "Depósito Producción";

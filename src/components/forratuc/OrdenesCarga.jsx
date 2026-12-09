@@ -6,12 +6,18 @@ import {
   crearOrdenCargaAlimento,
   cargarOrdenCargaAlimento,
   anularOrdenCargaAlimento,
+  presupuestarOrdenCargaAlimento,
+  obtenerListasPreciosForratuc,
   obtenerClientes,
 } from "../../services/api";
+import { manejarAutorizacion } from "../../utils/forratuc/autorizacionForratuc";
+import { imprimirPresupuestoForratuc } from "../../utils/forratuc/imprimirForratuc";
 import BuscadorCliente from "../BuscadorCliente";
 import { clienteDeEmpresa } from "../../utils/empresas";
 import { formatearFechaLocal, obtenerFechaHoy } from "../../utils/dateUtils";
 import { imprimirOrdenCarga } from "../../utils/forratuc/imprimirForratuc";
+const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });
+const FORMAS = [["efectivo", "Efectivo"], ["mercado_pago", "Mercado Pago"], ["cuenta_corriente", "Cuenta corriente"]];
 import { tienePermiso } from "../../utils/permisos";
 
 /**
@@ -108,6 +114,52 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
     }
   };
 
+  // Venta a granel (09/12): con la orden cargada, el presupuesto por los kg que
+  // cargó Producción, a precio por kg de la lista del cliente (se corrige acá).
+  const abrirPresupuesto = async (o) => {
+    let precios = {};
+    try {
+      const listas = await obtenerListasPreciosForratuc();
+      const cli = clientes.find((c) => c._id === String(o.cliente));
+      const lista = (cli?.listaPrecioForratuc && listas.find((l) => l._id === String(cli.listaPrecioForratuc?._id || cli.listaPrecioForratuc)))
+        || listas.find((l) => l.porDefecto);
+      precios = lista?.preciosResueltos || {};
+    } catch { /* sin listas: se cargan a mano */ }
+    setModal({
+      tipo: "presupuesto", orden: o, formaPago: "cuenta_corriente", observaciones: "",
+      lineas: o.lineas.filter((l) => l.kgCargados > 0).map((l) => ({
+        alimento: l.alimento, nombre: l.nombre, kg: l.kgCargados,
+        precio: precios[`granel:${l.alimento}`] != null ? String(precios[`granel:${l.alimento}`]) : "",
+      })),
+    });
+  };
+
+  const presupuestar = async (extra = {}) => {
+    setSaving(true);
+    const enviar = (mas = {}) => presupuestarOrdenCargaAlimento(modal.orden.id, {
+      formaPago: modal.formaPago,
+      precios: Object.fromEntries(modal.lineas.map((l) => [l.alimento, Number(l.precio)])),
+      observaciones: modal.observaciones, ...extra, ...mas,
+    });
+    const listo = async ({ presupuesto }) => {
+      setModal(null);
+      await cargar();
+      const r = await Swal.fire({ icon: "success", title: `Presupuesto ${presupuesto.numero} emitido`, showCancelButton: true,
+        confirmButtonText: "Imprimir", cancelButtonText: "Cerrar" });
+      if (r.isConfirmed) imprimirPresupuestoForratuc(presupuesto);
+    };
+    try {
+      await listo(await enviar());
+    } catch (err) {
+      const reintentar = async (mas) => {
+        try { await listo(await enviar(mas)); } catch (e) { Swal.fire("No se pudo emitir", e.message, "warning"); }
+      };
+      if (!(await manejarAutorizacion(err, reintentar))) Swal.fire("No se pudo emitir", err.message, "warning");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const anular = async (o) => {
     const { value: motivo, isConfirmed } = await Swal.fire({
       title: `¿Anular la orden ${o.numero}?`, input: "text", inputLabel: "Motivo", showCancelButton: true,
@@ -125,6 +177,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
 
   const puedeEmitir = esForratuc && tienePermiso("forratuc.ordenes-carga");
   const puedeCargar = !esForratuc && tienePermiso("forratuc.ordenes-carga.cargar");
+  const puedePresupuestar = esForratuc && tienePermiso("forratuc.presupuestos");
   const sino = (campo) => (
     <div className="btn-group btn-group-sm">
       {[[true, "Sí"], [false, "No"]].map(([v, t]) => (
@@ -182,7 +235,10 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                       <div className="small text-warning-emphasis">cargó {fmt(o.kgCargadosTotal)}</div>
                     )}
                   </td>
-                  <td><span className={`badge ${ESTADO[o.estado]?.[0]}`}>{ESTADO[o.estado]?.[1]}</span></td>
+                  <td>
+                    <span className={`badge ${ESTADO[o.estado]?.[0]}`}>{ESTADO[o.estado]?.[1]}</span>
+                    {o.presupuestoNumero && <div className="small text-success">Presup. {o.presupuestoNumero}</div>}
+                  </td>
                   <td className="text-end text-nowrap">
                     {puedeCargar && o.estado === "pendiente" && (
                       <button className="btn btn-success btn-sm me-1"
@@ -193,10 +249,15 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                         <i className="bi bi-truck me-1"></i>Cargar
                       </button>
                     )}
+                    {puedePresupuestar && o.estado === "cargada" && o.tipoDestino === "cliente" && !o.presupuesto && (
+                      <button className="btn btn-primary btn-sm me-1" title="Presupuesto con los kg cargados" onClick={() => abrirPresupuesto(o)}>
+                        <i className="bi bi-receipt me-1"></i>Hacer presupuesto
+                      </button>
+                    )}
                     <button className="btn btn-outline-secondary btn-sm me-1" title="Imprimir" onClick={() => imprimirOrdenCarga(o)}>
                       <i className="bi bi-printer"></i>
                     </button>
-                    {puedeEmitir && o.estado !== "anulada" && (
+                    {puedeEmitir && o.estado !== "anulada" && !o.presupuesto && (
                       <button className="btn btn-outline-danger btn-sm" title="Anular" onClick={() => anular(o)}>
                         <i className="bi bi-x-circle"></i>
                       </button>
@@ -320,6 +381,60 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
           <div className="modal-backdrop show"></div>
         </>
       )}
+
+      {/* ── Presupuesto a granel (Forratuc) ── */}
+      {modal?.tipo === "presupuesto" && (() => {
+        const total = modal.lineas.reduce((a, l) => a + (Number(l.precio) || 0) * l.kg, 0);
+        return (
+          <>
+            <div className="modal d-block" tabIndex="-1">
+              <div className="modal-dialog">
+                <form className="modal-content" onSubmit={(e) => { e.preventDefault(); presupuestar(); }}>
+                  <div className="modal-header">
+                    <h5 className="modal-title">Presupuesto a granel — {modal.orden.numero}</h5>
+                    <button type="button" className="btn-close" onClick={() => setModal(null)} disabled={saving}></button>
+                  </div>
+                  <div className="modal-body">
+                    <div className="small mb-2"><strong>{modal.orden.razonSocial}</strong> · con los kg que cargó Producción</div>
+                    <table className="table table-sm align-middle">
+                      <thead><tr><th>Alimento a granel</th><th className="text-end">Kg</th><th style={{ width: "8.5rem" }}>$ por kg</th><th className="text-end">Importe</th></tr></thead>
+                      <tbody>
+                        {modal.lineas.map((l, i) => (
+                          <tr key={l.alimento}>
+                            <td>{l.nombre}</td>
+                            <td className="text-end">{fmt(l.kg)}</td>
+                            <td>
+                              <input type="number" min="0" step="0.01" className="form-control form-control-sm" value={l.precio} required
+                                onChange={(e) => setLinea(i, { precio: e.target.value })} />
+                            </td>
+                            <td className="text-end">{pesos((Number(l.precio) || 0) * l.kg)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot><tr><th colSpan={3} className="text-end">Total</th><th className="text-end">{pesos(total)}</th></tr></tfoot>
+                    </table>
+                    <div className="form-text mb-2">El $ por kg sale de la lista del cliente (Listas de precios → "Alimento a granel"); se corrige acá.</div>
+                    <label className="form-label small fw-semibold mb-1">Forma de pago</label>
+                    <div className="btn-group w-100 mb-2">
+                      {FORMAS.map(([k, t]) => (
+                        <button key={k} type="button" className={`btn btn-sm ${modal.formaPago === k ? "btn-primary" : "btn-outline-primary"}`}
+                          onClick={() => set({ formaPago: k })}>{t}</button>
+                      ))}
+                    </div>
+                    <input className="form-control form-control-sm" placeholder="Observaciones (opcional)" value={modal.observaciones}
+                      onChange={(e) => set({ observaciones: e.target.value })} />
+                  </div>
+                  <div className="modal-footer">
+                    <button type="button" className="btn btn-secondary" onClick={() => setModal(null)} disabled={saving}>Cancelar</button>
+                    <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Emitiendo…" : "Emitir presupuesto"}</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            <div className="modal-backdrop show"></div>
+          </>
+        );
+      })()}
 
       {/* ── Cargar el camión (Producción) ── */}
       {modal?.tipo === "cargar" && (

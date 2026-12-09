@@ -42,6 +42,7 @@ const PlanillasProduccion = () => {
   const destinos = datos?.destinos || [];
   const etiquetaDestino = (o) => {
     if (o.envase !== "granel") return "Depósito Producción";
+    if (o.destino === "cliente") return `Cliente: ${o.clienteNombre}`; // venta a granel (09/12)
     const d = destinos.find((x) => x.key === o.destino)?.etiqueta || o.destino;
     return `${d}${o.galpones?.length ? ` — galpón ${o.galpones.join(", ")}` : ""}`;
   };
@@ -88,7 +89,9 @@ const PlanillasProduccion = () => {
       const r = await cargarCamionPlanilla(o._id, t._id, value);
       const envio = r.tandas?.find((x) => x._id === t._id)?.envioAlimento;
       await cargar();
-      Swal.fire({ icon: "success", title: "Camión cargado", text: `Salió el envío ${envio?.numero || ""} a ${etiquetaDestino(o)}: la granja lo recibe en Silos.` });
+      Swal.fire({ icon: "success", title: "Camión cargado", text: o.destino === "cliente"
+        ? `Los kg quedaron en la orden de carga de ${o.clienteNombre}: Forratuc hace el presupuesto.`
+        : `Salió el envío ${envio?.numero || ""} a ${etiquetaDestino(o)}: la granja lo recibe en Silos.` });
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo cargar el camión.", "error");
     }
@@ -97,7 +100,7 @@ const PlanillasProduccion = () => {
   if (cargando) return <div className="text-center p-5"><div className="spinner-border text-primary"></div></div>;
   const planillas = datos?.planillas || [];
   // Una planilla a granel terminada pero con un camión sin cargar sigue a la vista.
-  const porCargar = (o) => o.envase === "granel" && (o.tandas || []).some((t) => !t.anulada && !t.envioAlimento);
+  const porCargar = (o) => o.envase === "granel" && (o.tandas || []).some((t) => !t.anulada && !t.envioAlimento && !t.cargadaEn);
   const abiertas = planillas.filter((o) => o.estado !== "completa" || porCargar(o));
   const terminadas = planillas.filter((o) => o.estado === "completa" && !porCargar(o));
 
@@ -153,8 +156,9 @@ const PlanillasProduccion = () => {
                   <li key={t._id}>
                     {formatearFechaLocal(t.fecha)}: {fmt(t.bachadas)} bachadas →{" "}
                     {!granel && `${fmt(t.bolsas, 0)} bolsas`}
+                    {granel && !t.envioAlimento && t.cargadaEn && `camión ${fmt(t.kgPesados)} kg (a la orden de carga del cliente)`}
                     {granel && t.envioAlimento && `camión ${fmt(t.kgPesados)} kg (envío ${t.envioAlimento.numero}${t.envioAlimento.estado === "aceptado" ? ", recibido" : ""})`}
-                    {granel && !t.envioAlimento && (
+                    {granel && !t.envioAlimento && !t.cargadaEn && (
                       <>
                         <span className="badge bg-warning text-dark">Listo para cargar · {fmt(t.kg)} kg</span>{" "}
                         <button className="btn btn-sm btn-primary py-0 ms-1" onClick={() => cargarCamion(o, t)}>

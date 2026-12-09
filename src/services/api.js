@@ -493,6 +493,9 @@ export const crearOrdenCargaAlimento = (data) => pedirOrdenesCarga("", { method:
 // { lineas: [{ alimento, kgCargados }], equipoSeco, equipoLimpio, sinOlores, observacionesCarga }
 export const cargarOrdenCargaAlimento = (id, data) => pedirOrdenesCarga(`/${id}/cargar`, { method: "PATCH", body: data });
 export const anularOrdenCargaAlimento = (id, motivo) => pedirOrdenesCarga(`/${id}/anular`, { method: "PATCH", body: { motivo } });
+// Venta a granel (09/12): el presupuesto con los kg cargados.
+// { formaPago, precios: { <alimento>: precioPorKg }, observaciones, autorizar } → { presupuesto, orden }
+export const presupuestarOrdenCargaAlimento = (id, data) => pedirOrdenesCarga(`/${id}/presupuesto`, { method: "POST", body: data });
 
 // ── Reparto en camión de Forratuc (2026-12-06, en desarrollo) ──
 const pedirRepartos = async (ruta = "", { method = "GET", body } = {}) => {
