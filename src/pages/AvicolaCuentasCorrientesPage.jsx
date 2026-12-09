@@ -152,9 +152,9 @@ const AvicolaCuentasCorrientesPage = () => {
       const e = estadoComprobante.get(String(m._id));
       return (
         <>
-          {(d.lineas || []).map((l) => (l.descripcion
+          {(d.lineas || []).map((l) => (l.clave
             ? `${l.cantidad} ${l.unidad || ""} ${l.descripcion}${l.precioUnitario == null ? " (sin precio)" : ` × ${pesos(l.precioUnitario)}`}`
-            : `${l.producto} × ${l.cantidad}`)).join(" · ")}
+            : l.descripcion || `${l.producto} × ${l.cantidad}`)).join(" · ")}
           {d.sinPrecio && <span className="badge bg-warning text-dark ms-2">falta precio</span>}
           {d.listaPrecioNombre && <div className="text-muted">Lista: {d.listaPrecioNombre}</div>}
           {d.totalOriginal && d.totalOriginal !== d.total && (

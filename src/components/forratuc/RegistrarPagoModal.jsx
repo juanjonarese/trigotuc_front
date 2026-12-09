@@ -42,7 +42,7 @@ const repartir = (importe, pendientes) => {
 const RegistrarPagoModal = ({
   clientes, mediosPago, clienteInicial = "", onClose, onRegistrado,
   obtenerCuenta = obtenerCuentaClienteForratuc, registrar = registrarCobroForratuc,
-  imprimir = imprimirReciboForratuc, campoImputacion = "presupuesto", etiquetaComprobante = "Presupuesto",
+  imprimir = imprimirReciboForratuc, campoImputacion = "presupuesto", etiquetaComprobante = "Comprobante",
 }) => {
   const [cobro, setCobro] = useState(() => ({
     cliente: clienteInicial, fecha: obtenerFechaHoy(), pagos: [pagoVacio()], observaciones: "",

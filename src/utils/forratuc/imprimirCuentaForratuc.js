@@ -116,7 +116,7 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
     const totHaber = movimientos.reduce((a, m) => a + (m.haber || 0), 0);
     const filas = movimientos.map((m) => `<tr>
       <td>${escapeHtml(fecha(m.fecha))}</td>
-      <td>${m.tipo === "presupuesto" ? "Presupuesto" : "Recibo"} ${escapeHtml(m.numero)}</td>
+      <td>${m.tipo === "presupuesto" ? "Presupuesto" : m.tipo === "comprobante" ? "Remito" : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"} ${escapeHtml(m.numero)}</td>
       <td class="gris">${escapeHtml(detalle(m) || "")}</td>
       <td class="num">${m.debe ? pesos(m.debe) : ""}</td>
       <td class="num">${m.haber ? pesos(m.haber) : ""}</td>

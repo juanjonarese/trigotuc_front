@@ -402,6 +402,14 @@ export const vincularVentasClienteForratuc = async (clave, cliente) => {
   return handleResponse(response);
 };
 
+// Un remito del saldo inicial al 30/11 (2026-12-09).
+export const anularComprobanteForratuc = async (id, motivo) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-forratuc/comprobantes/${id}/anular`, {
+    method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
+  });
+  return handleResponse(response);
+};
+
 export const anularCobroForratuc = async (id, motivo) => {
   const response = await fetch(`${API_URL}/cuentas-corrientes-forratuc/cobros/${id}/anular`, {
     method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),

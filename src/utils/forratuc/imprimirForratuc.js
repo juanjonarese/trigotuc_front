@@ -367,9 +367,9 @@ const copiaRemitoValorizado = (c, rotulo, cliente, op = {}) => `
       <thead><tr><th class="cod">Código</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Kg</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
       <tbody>
         ${(c.lineas || []).map((l) => `<tr><td>${escapeHtml(l.producto || "")}</td><td>${escapeHtml(l.descripcion || l.producto || "")}</td>
-          <td class="num">${fmt(l.cantidad)} ${escapeHtml(l.unidad || "")}</td><td class="num">${l.kg ? fmt(l.kg) : ""}</td>
-          <td class="num">${l.precioUnitario == null ? (l.descripcion ? "a confirmar" : "") : pesos(l.precioUnitario)}</td>
-          <td class="num">${l.descripcion && l.precioUnitario == null ? "—" : pesos(l.importe)}</td></tr>`).join("")}
+          <td class="num">${l.cantidad != null ? `${fmt(l.cantidad)} ${escapeHtml(l.unidad || "")}` : ""}</td><td class="num">${l.kg ? fmt(l.kg) : ""}</td>
+          <td class="num">${l.precioUnitario == null ? (l.clave ? "a confirmar" : "") : pesos(l.precioUnitario)}</td>
+          <td class="num">${l.clave && l.precioUnitario == null ? "—" : pesos(l.importe)}</td></tr>`).join("")}
       </tbody>
     </table>
     <div class="total"><span>TOTAL</span> <strong>${pesos(c.total)}</strong></div>

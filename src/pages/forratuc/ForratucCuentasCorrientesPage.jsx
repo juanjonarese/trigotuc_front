@@ -15,6 +15,7 @@ import {
   obtenerCuentasCorrientesForratuc,
   obtenerCuentaClienteForratuc,
   anularCobroForratuc,
+  anularComprobanteForratuc,
 } from "../../services/api";
 
 /**
@@ -25,6 +26,12 @@ import {
  * van a cuenta del saldo (no se imputan a un presupuesto) y se pagan con los
  * mismos medios que el contado. Cada cobro imprime su recibo por duplicado.
  */
+
+// Qué es cada renglón de la cuenta (09/12: también el saldo inicial al 30/11).
+const etiquetaMovimiento = (m) =>
+  m.tipo === "presupuesto" ? "Presupuesto"
+  : m.tipo === "comprobante" ? "Remito"
+  : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo";
 
 const pesos = (n) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(Number(n || 0));
@@ -97,9 +104,10 @@ const ForratucCuentasCorrientesPage = () => {
   };
 
   const anularCobro = async (rec) => {
+    const esRemito = rec.tipo === "comprobante";
     const { value: motivo, isConfirmed } = await Swal.fire({
-      title: `¿Anular el recibo ${escapeHtml(rec.numero)}?`,
-      html: `El saldo del cliente vuelve a subir ${pesos(rec.total)}.`,
+      title: `¿Anular ${esRemito ? "el remito" : "el recibo"} ${escapeHtml(rec.numero)}?`,
+      html: esRemito ? `Sale de la cuenta: el saldo baja ${pesos(rec.debe)}.` : `El saldo del cliente vuelve a subir ${pesos(rec.haber)}.`,
       input: "text",
       inputPlaceholder: "Por qué se anula (ej. cheque rechazado)",
       inputValidator: (v) => (!v?.trim() ? "Escribí el motivo." : undefined),
@@ -110,7 +118,7 @@ const ForratucCuentasCorrientesPage = () => {
     });
     if (!isConfirmed) return;
     try {
-      await anularCobroForratuc(rec._id, motivo.trim());
+      await (esRemito ? anularComprobanteForratuc : anularCobroForratuc)(rec._id, motivo.trim());
       cargarSaldos();
       cargarCuenta(clienteSel);
     } catch (err) {
@@ -127,6 +135,20 @@ const ForratucCuentasCorrientesPage = () => {
   const estadoComprobante = new Map((cuenta?.comprobantes || []).map((c) => [String(c._id), c]));
 
   const detalleMovimiento = (m) => {
+    // Saldo inicial al 30/11 (09/12): remito o saldo a favor del sistema anterior.
+    if (m.tipo === "comprobante" || m.documento.origen === "saldo_inicial") {
+      const e = estadoComprobante.get(String(m._id));
+      return (
+        <>
+          <span className="text-muted">{m.documento.observaciones}</span>
+          {e && (e.pendiente <= 0
+            ? <span className="badge bg-success-subtle text-success-emphasis border ms-2">pagado</span>
+            : e.pagado > 0
+            ? <span className="badge bg-warning text-dark ms-2">debe {pesos(e.pendiente)}</span>
+            : null)}
+        </>
+      );
+    }
     if (m.tipo === "presupuesto") {
       const e = estadoComprobante.get(String(m._id));
       return (
@@ -152,6 +174,7 @@ const ForratucCuentasCorrientesPage = () => {
 
   // Texto del detalle para el papel y el Excel (sin las etiquetas de pantalla).
   const detalleTexto = (m) => {
+    if (m.tipo === "comprobante" || m.documento.origen === "saldo_inicial") return m.documento.observaciones || "";
     if (m.tipo === "presupuesto") return (m.documento.lineas || []).map((l) => l.descripcion).join(" · ");
     const medios = (m.documento.pagos || []).map((p) => mediosPago.find((x) => x.key === p.medio)?.etiqueta || p.medio).join(" + ");
     const imp = (m.documento.imputaciones || []).map((i) => i.numero).join(", ");
@@ -185,7 +208,7 @@ const ForratucCuentasCorrientesPage = () => {
       nombreArchivo: `cuenta_${nombre}`,
       columnas: [
         { header: "Fecha", valor: (m) => formatearFechaLocal(m.fecha) },
-        { header: "Comprobante", valor: (m) => `${m.tipo === "presupuesto" ? "Presupuesto" : "Recibo"} ${m.numero}` },
+        { header: "Comprobante", valor: (m) => `${etiquetaMovimiento(m)} ${m.numero}` },
         { header: "Detalle", valor: detalleTexto },
         { header: "Debe", valor: (m) => m.debe || 0 },
         { header: "Haber", valor: (m) => m.haber || 0 },
@@ -373,8 +396,8 @@ const ForratucCuentasCorrientesPage = () => {
                         <tr key={m._id}>
                           <td className="text-nowrap">{formatearFechaLocal(m.fecha)}</td>
                           <td className="text-nowrap fw-semibold">
-                            <span className={`badge me-1 ${m.tipo === "presupuesto" ? "bg-secondary" : "bg-success"}`}>
-                              {m.tipo === "presupuesto" ? "Presupuesto" : "Recibo"}
+                            <span className={`badge me-1 ${m.tipo === "cobro" ? "bg-success" : "bg-secondary"}`}>
+                              {etiquetaMovimiento(m)}
                             </span>
                             {m.numero}
                           </td>
@@ -383,11 +406,13 @@ const ForratucCuentasCorrientesPage = () => {
                           <td className="text-end">{m.haber ? pesos(m.haber) : ""}</td>
                           <td className="text-end fw-semibold">{pesos(m.saldo)}</td>
                           <td className="text-end text-nowrap">
-                            <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir" onClick={() => imprimirMovimiento(m)}>
-                              <i className="bi bi-printer"></i>
-                            </button>
-                            {m.tipo === "cobro" && (
-                              <button className="btn btn-sm btn-outline-danger" title="Anular recibo" onClick={() => anularCobro(m)}>
+                            {m.tipo !== "comprobante" && m.documento.origen !== "saldo_inicial" && (
+                              <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir" onClick={() => imprimirMovimiento(m)}>
+                                <i className="bi bi-printer"></i>
+                              </button>
+                            )}
+                            {m.tipo !== "presupuesto" && (
+                              <button className="btn btn-sm btn-outline-danger" title="Anular" onClick={() => anularCobro(m)}>
                                 <i className="bi bi-x-circle"></i>
                               </button>
                             )}
