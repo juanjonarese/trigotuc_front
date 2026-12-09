@@ -9,6 +9,7 @@ import { imprimirConteoDepositos, imprimirAjusteDeposito } from "../../utils/for
 import { exportarConteoExcel, grupoDeposito, seccionesConteo } from "../../utils/forratuc/conteoStock";
 import IngresoMercaderiaModal from "../../components/forratuc/IngresoMercaderiaModal";
 import AjusteDepositoModal from "../../components/forratuc/AjusteDepositoModal";
+import AjusteHuevoModal from "../../components/forratuc/AjusteHuevoModal";
 import ConteoStockModal from "../../components/forratuc/ConteoStockModal";
 import { Cuadro, Grupo, TarjetaLugar, CuadrosDeposito, HistorialStock } from "../../components/forratuc/StockPiezas";
 import { fmt } from "../../utils/forratuc/formatoStock";
@@ -42,6 +43,7 @@ const ForratucStockPage = () => {
   const [loading, setLoading] = useState(true);
   const [ingresoAbierto, setIngresoAbierto] = useState(false);
   const [ajusteAbierto, setAjusteAbierto] = useState(false);
+  const [ajusteHuevoAbierto, setAjusteHuevoAbierto] = useState(false); // 09/12
   // Planilla de conteo (25/11): { extras } mientras el modal está abierto.
   const [conteo, setConteo] = useState(null);
 
@@ -210,6 +212,11 @@ const ForratucStockPage = () => {
             {tienePermiso("forratuc.stock.ajuste") && (
             <button className="btn btn-outline-danger btn-sm" onClick={() => setAjusteAbierto(true)} disabled={!stock}>
               <i className="bi bi-box-arrow-up me-1"></i>Ajuste por depósito
+            </button>
+            )}
+            {tienePermiso("forratuc.stock.ajuste") && (
+            <button className="btn btn-outline-danger btn-sm" onClick={() => setAjusteHuevoAbierto(true)} disabled={!stock}>
+              <i className="bi bi-egg me-1"></i>Ajustar huevo
             </button>
             )}
             <button className="btn btn-outline-primary btn-sm" onClick={imprimirConteo} disabled={!stock}>
@@ -398,6 +405,14 @@ const ForratucStockPage = () => {
             productos={stock.alimento.productos.filter((p) => p.activo)}
             onClose={() => setIngresoAbierto(false)}
             onGuardado={() => { setIngresoAbierto(false); actualizar(); }}
+          />
+        )}
+
+        {ajusteHuevoAbierto && stock && (
+          <AjusteHuevoModal
+            huevos={stock.huevos?.porTipo || []}
+            onClose={() => setAjusteHuevoAbierto(false)}
+            onGuardado={() => { setAjusteHuevoAbierto(false); actualizar(); }}
           />
         )}
 

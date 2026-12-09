@@ -561,6 +561,20 @@ export const obtenerAjusteDepositoForratuc = async (numero) => {
   return handleResponse(response);
 };
 
+// Ajuste del huevo al conteo (2026-12-09): { conteo: { <clave>: maples contados }, observaciones }
+export const ajustarHuevosForratuc = async (data) => {
+  const response = await fetch(`${API_URL}/stock-forratuc/huevos/ajustes`, { method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data) });
+  return handleResponse(response);
+};
+export const listarAjustesHuevoForratuc = async () => {
+  const response = await fetch(`${API_URL}/stock-forratuc/huevos/ajustes`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+export const anularAjusteHuevoForratuc = async (id, motivo) => {
+  const response = await fetch(`${API_URL}/stock-forratuc/huevos/ajustes/${id}/anular`, { method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }) });
+  return handleResponse(response);
+};
+
 export const anularAjusteDepositoForratuc = async (id) => {
   const response = await fetch(`${API_URL}/stock-forratuc/alimento/ajustes/${id}/anular`, {
     method: "PATCH", headers: getAuthHeaders(),
