@@ -3,30 +3,84 @@ import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
+import RegistrarPagoModal from "../components/forratuc/RegistrarPagoModal";
 import { formatearFechaLocal } from "../utils/dateUtils";
+import { escapeHtml } from "../utils/escapeHtml";
 import { exportarTablaExcel } from "../utils/exportarExcel";
-import { nombreEmpresa, colorEmpresa } from "../utils/empresas";
-import { obtenerCuentasCorrientesGrupo, obtenerCuentaClienteGrupo } from "../services/api";
+import { nombreEmpresa, colorEmpresa, clienteDeEmpresa } from "../utils/empresas";
+import { imprimirPresupuestoForratuc, imprimirReciboForratuc } from "../utils/forratuc/imprimirForratuc";
+import { imprimirResumenCuenta, movimientosDelPeriodo } from "../utils/forratuc/imprimirCuentaForratuc";
+import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
+import {
+  obtenerClientes,
+  obtenerCuentasCorrientesGrupo,
+  obtenerCuentaClienteGrupo,
+  obtenerConstantesPresupuesto,
+  obtenerConstantesCtaCteAvicola,
+  obtenerCuentaClienteForratuc,
+  registrarCobroForratuc,
+  anularCobroForratuc,
+  anularComprobanteForratuc,
+  obtenerCuentaClienteAvicola,
+  registrarCobroAvicola,
+  anularCobroAvicola,
+  anularComprobanteAvicola,
+  ponerPreciosComprobanteAvicola,
+} from "../services/api";
 
 /**
  * Cuenta corriente UNIFICADA del grupo (2026-12-11, pedido del cliente).
  *
  * Un saldo por cliente que suma lo que debe en cada empresa, con un filtro por
  * empresa (Todas / Avícola / Forratuc) para ver solo la deuda y los movimientos
- * de una. Es SOLO DE LECTURA: los números salen de la cuenta de cada empresa y
- * los cobros se siguen cargando en la pantalla de cada una (decisión del usuario).
+ * de una. Los números salen de la cuenta de cada empresa (el back no suma por su
+ * cuenta).
+ *
+ * Desde el mismo 11/12 (pedido del usuario: "solo con la unificada podemos ver
+ * todo") tiene TODAS las acciones de las pantallas de cada empresa, para
+ * reemplazarlas cuando se pruebe: registrar pago, imprimir, anular, poner precios
+ * a las órdenes de carga y el resumen de cuenta. Cada acción llama a la ruta de
+ * SU empresa: el cobro sigue siendo de una empresa (decisión del usuario), así
+ * que al registrar un pago se elige de cuál.
  * En desarrollo: solo superadmin (sección `grupo.cuentas-corrientes`).
  */
 
 const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 const redondear = (n) => Math.round(n * 100) / 100;
 const colorSaldo = (s) => (s > 0 ? "text-danger" : s < 0 ? "text-success" : "");
+// El nombre de arriba del papel del resumen.
+const MARCA = { avicola: "TRIGOTUC AVÍCOLA", forratuc: "FORRATUC" };
 
 const BadgeEmpresa = ({ clave }) => (
   <span className="badge me-1" style={{ background: colorEmpresa(clave), color: "#212529" }}>
     {nombreEmpresa(clave)}
   </span>
 );
+
+const pedirMotivo = async (titulo, html) => {
+  const { value, isConfirmed } = await Swal.fire({
+    title: titulo, html, input: "text",
+    inputPlaceholder: "Por qué se anula (ej. cheque rechazado)",
+    inputValidator: (v) => (!v?.trim() ? "Escribí el motivo." : undefined),
+    showCancelButton: true, confirmButtonText: "Sí, anular", confirmButtonColor: "#dc3545", cancelButtonText: "Cancelar",
+  });
+  return isConfirmed ? value.trim() : null;
+};
+
+// Lo de cada empresa que cambia: con qué rutas cobra, cómo se llama lo que cancela
+// y qué clientes le compran.
+const COBRO = {
+  avicola: {
+    obtenerCuenta: obtenerCuentaClienteAvicola, registrar: registrarCobroAvicola, imprimir: imprimirReciboAvicola,
+    campoImputacion: "comprobante", etiquetaComprobante: "Remito",
+    clientes: (c) => clienteDeEmpresa(c, "avicola") && !c.sinCuentaCorriente,
+  },
+  forratuc: {
+    obtenerCuenta: obtenerCuentaClienteForratuc, registrar: registrarCobroForratuc, imprimir: imprimirReciboForratuc,
+    campoImputacion: "presupuesto", etiquetaComprobante: "Comprobante",
+    clientes: (c) => clienteDeEmpresa(c, "forratuc"),
+  },
+};
 
 const CuentasCorrientesGrupoPage = () => {
   const navigate = useNavigate();
@@ -40,30 +94,60 @@ const CuentasCorrientesGrupoPage = () => {
   const [cuenta, setCuenta] = useState(null);
   const [loadingCuenta, setLoadingCuenta] = useState(false);
   const [solapa, setSolapa] = useState("movimientos");
+  // Resumen de cuenta: período opcional de los movimientos.
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+  // Para cobrar: medios de cada empresa y el padrón.
+  const [medios, setMedios] = useState({ avicola: [], forratuc: [] });
+  const [clientes, setClientes] = useState([]);
+  // Modal de cobro: null = cerrado; si no, { empresa, cliente } ("" = a elegir).
+  const [cobro, setCobro] = useState(null);
+
+  const cargarSaldos = () =>
+    obtenerCuentasCorrientesGrupo()
+      .then((r) => { setEmpresas(r.empresas); setSaldos(r.saldos); return r.empresas; })
+      .catch((e) => { Swal.fire("Error", e.message, "error"); return []; })
+      .finally(() => setLoading(false));
 
   useEffect(() => {
-    obtenerCuentasCorrientesGrupo()
-      .then((r) => { setEmpresas(r.empresas); setSaldos(r.saldos); })
-      .catch((e) => Swal.fire("Error", e.message, "error"))
-      .finally(() => setLoading(false));
+    cargarSaldos().then((emps) => {
+      const claves = emps.map((e) => e.clave);
+      if (claves.includes("avicola")) {
+        obtenerConstantesCtaCteAvicola().then((c) => setMedios((m) => ({ ...m, avicola: c.mediosCobro || [] }))).catch(() => {});
+      }
+      if (claves.includes("forratuc")) {
+        obtenerConstantesPresupuesto()
+          .then((c) => setMedios((m) => ({ ...m, forratuc: c?.mediosCobro || c?.mediosPago || [] }))).catch(() => {});
+      }
+    });
+    obtenerClientes()
+      .then((cls) => setClientes((Array.isArray(cls) ? cls : cls?.clientes || [])
+        .sort((a, b) => String(a.razonSocial || "").localeCompare(String(b.razonSocial || "")))))
+      .catch(() => {});
   }, []);
 
-  const abrirCliente = (id) => {
-    setClienteSel(id);
-    setCuenta(null);
-    setSolapa("movimientos");
+  const cargarCuenta = (id) => {
     setLoadingCuenta(true);
-    obtenerCuentaClienteGrupo(id)
+    return obtenerCuentaClienteGrupo(id)
       .then(setCuenta)
       .catch((e) => { Swal.fire("Error", e.message, "error"); setClienteSel(null); })
       .finally(() => setLoadingCuenta(false));
   };
+  const abrirCliente = (id) => {
+    setClienteSel(id);
+    setCuenta(null);
+    setSolapa("movimientos");
+    cargarCuenta(id);
+  };
   const cerrarCliente = () => { setClienteSel(null); setCuenta(null); };
+  const refrescar = () => {
+    cargarSaldos();
+    if (clienteSel) cargarCuenta(clienteSel);
+  };
 
   // ── Listado ──────────────────────────────────────────────────────────────
   // Con una empresa elegida, el saldo es el de esa empresa y salen solo los
   // clientes que tienen movimientos en ella.
-  const saldoDe = (s) => (empresa ? s.porEmpresa[empresa]?.saldo ?? 0 : s.saldo);
   const filas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return saldos
@@ -72,6 +156,7 @@ const CuentasCorrientesGrupoPage = () => {
       .map((s) => ({ ...s, saldoVista: empresa ? s.porEmpresa[empresa].saldo : s.saldo }))
       .sort((a, b) => b.saldoVista - a.saldoVista);
   }, [saldos, empresa, busqueda]);
+  const saldoDe = (s) => (empresa ? s.porEmpresa[empresa]?.saldo ?? 0 : s.saldo);
   const totalACobrar = saldos.reduce((a, s) => a + Math.max(0, saldoDe(s)), 0);
   const totalPorEmpresa = (clave) => saldos.reduce((a, s) => a + Math.max(0, s.porEmpresa[clave]?.saldo ?? 0), 0);
 
@@ -107,29 +192,190 @@ const CuentasCorrientesGrupoPage = () => {
     () => (cuenta ? cuenta.anulados.filter((m) => !empresa || m.empresa === empresa) : []),
     [cuenta, empresa]
   );
+  const estadoComprobante = useMemo(
+    () => new Map((cuenta?.comprobantes || []).map((c) => [`${c.empresa}:${c._id}`, c])),
+    [cuenta]
+  );
   const saldoCuenta = cuenta ? (empresa ? cuenta.porEmpresa[empresa]?.saldo ?? 0 : cuenta.saldo) : 0;
-
-  const exportarCuenta = () => exportarTablaExcel({
-    filas: movimientos,
-    nombreHoja: "Movimientos",
-    nombreArchivo: `Cuenta_${cuenta.cliente.razonSocial}_${empresa ? nombreEmpresa(empresa) : "grupo"}`.replace(/[^\w-]+/g, "_"),
-    columnas: [
-      { header: "Fecha", valor: (m) => formatearFechaLocal(m.fecha) },
-      { header: "Empresa", valor: (m) => nombreEmpresa(m.empresa) },
-      { header: "Comprobante", valor: (m) => m.concepto },
-      { header: "Número", valor: (m) => m.numero },
-      { header: "Observaciones", valor: (m) => m.observaciones },
-      { header: "Debe", valor: (m) => m.debe },
-      { header: "Haber", valor: (m) => m.haber },
-      { header: "Saldo", valor: (m) => m.saldo },
-    ],
-  });
+  const forratucCta = cuenta?.porEmpresa?.forratuc;
 
   // Empresas a mostrar en el filtro: las que ve el usuario (en la cuenta de un
   // cliente, solo las que tienen movimientos con él).
   const empresasFiltro = clienteSel && cuenta
     ? empresas.filter((e) => cuenta.movimientos.some((m) => m.empresa === e.clave) || cuenta.anulados.some((m) => m.empresa === e.clave))
     : empresas;
+  // Con qué empresa se puede cobrar desde acá: la del filtro, o cualquiera de las que ve.
+  const empresasCobro = empresa ? empresas.filter((e) => e.clave === empresa) : empresas;
+
+  // ── Acciones (cada una, con la ruta de su empresa) ───────────────────────
+  const anular = async (m) => {
+    const esCobro = m.tipo === "cobro";
+    const nombre = esCobro ? "el recibo" : "el remito";
+    const motivo = await pedirMotivo(
+      `¿Anular ${nombre} ${escapeHtml(m.numero)} de ${escapeHtml(nombreEmpresa(m.empresa))}?`,
+      esCobro ? `El saldo del cliente vuelve a subir ${pesos(m.haber)}.` : `Sale de la cuenta: el saldo baja ${pesos(m.debe)}.`
+    );
+    if (!motivo) return;
+    const fn = m.empresa === "avicola"
+      ? (esCobro ? anularCobroAvicola : anularComprobanteAvicola)
+      : (esCobro ? anularCobroForratuc : anularComprobanteForratuc);
+    try {
+      await fn(m._id, motivo);
+      refrescar();
+    } catch (err) {
+      Swal.fire("Error", err.message || "No se pudo anular.", "error");
+    }
+  };
+
+  // Precios a mano de una orden de carga de la avícola (los que entraron sin precio, o para corregir).
+  const ponerPrecios = async (m) => {
+    const lineas = (m.documento.lineas || []).filter((l) => l.clave);
+    const vistas = new Set();
+    const unicas = lineas.filter((l) => (vistas.has(l.clave) ? false : vistas.add(l.clave)));
+    const { isConfirmed, value } = await Swal.fire({
+      title: `Precios de la ${escapeHtml(m.numero)}`,
+      html: `<div class="text-start small mb-2">Precio por cajón (entero) o caja (trozado). Vacío = no se toca.</div>` +
+        unicas.map((l, i) => `<div class="d-flex align-items-center gap-2 mb-2 text-start">
+          <label class="flex-grow-1 small" for="pp-${i}">${escapeHtml(l.descripcion)}${l.precioUnitario == null ? ` <span class="badge bg-warning text-dark">sin precio</span>` : ""}</label>
+          <input id="pp-${i}" type="number" min="0" step="0.01" class="form-control form-control-sm" style="width:140px" value="${l.precioUnitario ?? ""}"></div>`).join(""),
+      showCancelButton: true, confirmButtonText: "Guardar precios", cancelButtonText: "Cancelar",
+      preConfirm: () => {
+        const precios = unicas.map((l, i) => ({ clave: l.clave, precioUnitario: document.getElementById(`pp-${i}`).value }))
+          .filter((p) => p.precioUnitario !== "");
+        if (!precios.length) { Swal.showValidationMessage("Poné al menos un precio."); return false; }
+        return precios;
+      },
+    });
+    if (!isConfirmed) return;
+    try {
+      await ponerPreciosComprobanteAvicola(m._id, value);
+      refrescar();
+    } catch (err) {
+      Swal.fire("Error", err.message || "No se pudieron guardar los precios.", "error");
+    }
+  };
+
+  const imprimirMovimiento = (m) => {
+    if (m.empresa === "avicola") {
+      if (m.tipo === "cobro") imprimirReciboAvicola(m.documento, { medios: medios.avicola, cliente: cuenta.cliente });
+      else imprimirRemitoAvicola(m.documento, { cliente: cuenta.cliente });
+    } else if (m.tipo === "presupuesto") {
+      imprimirPresupuestoForratuc(m.documento, { medios: medios.forratuc });
+    } else {
+      imprimirReciboForratuc(m.documento, { medios: medios.forratuc, cliente: cuenta.cliente });
+    }
+  };
+
+  // Qué botones lleva cada renglón (los mismos que en la pantalla de su empresa).
+  const puedeImprimir = (m) => (m.empresa === "avicola"
+    ? !(m.tipo === "cobro" && m.documento.origen === "saldo_inicial")
+    : m.tipo !== "comprobante" && m.documento.origen !== "saldo_inicial");
+  const llevaPrecios = (m) => m.empresa === "avicola" && m.documento.origen === "orden_carga";
+  // Un presupuesto de Forratuc se anula desde Presupuestos; una orden de carga, revirtiendo la carga.
+  const puedeAnular = (m) => !llevaPrecios(m) && !(m.empresa === "forratuc" && m.tipo === "presupuesto");
+
+  const nombreMedio = (m, p) => medios[m.empresa]?.find((x) => x.key === p.medio)?.etiqueta || p.medio;
+
+  // Detalle del renglón, como en la pantalla de su empresa (texto para el papel y el Excel).
+  const detalleTexto = (m) => {
+    const d = m.documento;
+    if (m.tipo === "cobro") {
+      if (d.origen === "saldo_inicial") return d.observaciones || "";
+      const ms = (d.pagos || []).map((p) => nombreMedio(m, p)).join(" + ");
+      const imp = (d.imputaciones || []).map((i) => i.numero).join(", ");
+      return imp ? `${ms} — cancela ${imp}` : ms;
+    }
+    if (m.tipo === "presupuesto") return (d.lineas || []).map((l) => l.descripcion).join(" · ");
+    if (m.empresa === "avicola") {
+      return (d.lineas || []).map((l) => (l.clave
+        ? `${l.cantidad} ${l.unidad || ""} ${l.descripcion}${l.precioUnitario == null ? " (sin precio)" : ` × ${pesos(l.precioUnitario)}`}`
+        : l.descripcion || `${l.producto} × ${l.cantidad}`)).join(" · ") || d.observaciones || "";
+    }
+    return d.observaciones || "";
+  };
+
+  const detalleMovimiento = (m) => {
+    const d = m.documento;
+    const e = estadoComprobante.get(`${m.empresa}:${m._id}`);
+    const marcaPago = m.tipo !== "cobro" && e && (e.pendiente <= 0
+      ? <span className="badge bg-success-subtle text-success-emphasis border ms-2">pagado</span>
+      : e.pagado > 0
+      ? <span className="badge bg-warning text-dark ms-2">debe {pesos(e.pendiente)}</span>
+      : null);
+    if (m.tipo === "cobro" && d.origen !== "saldo_inicial") {
+      const imp = d.imputaciones || [];
+      return (
+        <>
+          {(d.pagos || []).map((p) => nombreMedio(m, p)).join(" + ")}
+          {imp.length > 0 && <div className="text-muted">Cancela {imp.map((i) => `${i.numero} (${pesos(i.importe)})`).join(", ")}</div>}
+        </>
+      );
+    }
+    return (
+      <>
+        <span className={m.tipo === "presupuesto" || m.empresa === "avicola" ? "" : "text-muted"}>{detalleTexto(m)}</span>
+        {m.empresa === "avicola" && d.sinPrecio && <span className="badge bg-warning text-dark ms-2">falta precio</span>}
+        {m.empresa === "avicola" && d.listaPrecioNombre && <div className="text-muted">Lista: {d.listaPrecioNombre}</div>}
+        {m.empresa === "avicola" && d.totalOriginal && d.totalOriginal !== d.total && (
+          <div className="text-muted">Remito de {pesos(d.totalOriginal)}; al 30/11 debía {pesos(d.total)}</div>
+        )}
+        {marcaPago}
+      </>
+    );
+  };
+
+  // ── Resumen de cuenta (papel y Excel), de lo filtrado ────────────────────
+  const conEmpresa = (texto, clave) => (!empresa && empresas.length > 1 ? `${nombreEmpresa(clave)} · ${texto}` : texto);
+  const cuentaParaResumen = () => ({
+    cliente: cuenta.cliente,
+    saldo: saldoCuenta,
+    movimientos,
+    pendientes: pendientes.map((p) => ({ ...p, numero: conEmpresa(p.numero, p.empresa) })),
+    saldoAFavor: empresa ? cuenta.porEmpresa[empresa]?.saldoAFavor || 0 : 0,
+    // El crédito es de Forratuc: va en el papel solo con su filtro.
+    plazoPago: empresa === "forratuc" ? forratucCta?.plazoPago ?? null : null,
+    tope: empresa === "forratuc" ? forratucCta?.tope ?? null : null,
+  });
+  const marca = empresa ? MARCA[empresa] : empresas.map((e) => MARCA[e.clave]).join(" · ");
+  const resumen = (modo) =>
+    imprimirResumenCuenta(cuentaParaResumen(), { modo, desde, hasta, marca, detalle: (m) => conEmpresa(detalleTexto(m), m.empresa) });
+
+  const excelResumen = (modo) => {
+    const nombre = String(cuenta.cliente.razonSocial || "cliente").replace(/[^\w]+/g, "_").slice(0, 30);
+    const sufijo = empresa ? `_${nombreEmpresa(empresa)}` : "";
+    if (modo === "pendientes") {
+      return exportarTablaExcel({
+        filas: pendientes,
+        nombreHoja: "Pendientes",
+        nombreArchivo: `pendientes_${nombre}${sufijo}`,
+        columnas: [
+          { header: "Fecha", valor: (p) => formatearFechaLocal(p.fecha) },
+          { header: "Empresa", valor: (p) => nombreEmpresa(p.empresa) },
+          { header: "Comprobante", valor: (p) => p.numero },
+          { header: "Vence", valor: (p) => (p.vencimiento ? formatearFechaLocal(p.vencimiento) : "") },
+          { header: "Días de atraso", valor: (p) => (p.diasAtraso > 0 ? p.diasAtraso : 0) },
+          { header: "Importe", valor: (p) => p.total },
+          { header: "Pagado", valor: (p) => p.pagado },
+          { header: "Pendiente", valor: (p) => p.pendiente },
+        ],
+      }) || Swal.fire("Sin pendientes", "El cliente no tiene comprobantes pendientes.", "info");
+    }
+    const { movimientos: delPeriodo } = movimientosDelPeriodo({ movimientos }, { desde, hasta });
+    return exportarTablaExcel({
+      filas: delPeriodo,
+      nombreHoja: "Movimientos",
+      nombreArchivo: `cuenta_${nombre}${sufijo}`,
+      columnas: [
+        { header: "Fecha", valor: (m) => formatearFechaLocal(m.fecha) },
+        { header: "Empresa", valor: (m) => nombreEmpresa(m.empresa) },
+        { header: "Comprobante", valor: (m) => `${m.concepto} ${m.numero}` },
+        { header: "Detalle", valor: detalleTexto },
+        { header: "Debe", valor: (m) => m.debe || 0 },
+        { header: "Haber", valor: (m) => m.haber || 0 },
+        { header: "Saldo", valor: (m) => m.saldo },
+      ],
+    }) || Swal.fire("Sin movimientos", "No hay movimientos en ese período.", "info");
+  };
 
   return (
     <Layout>
@@ -141,13 +387,19 @@ const CuentasCorrientesGrupoPage = () => {
           </button>
           <h1 className="h3 mb-0">
             <i className="bi bi-journals me-2 text-secondary"></i>
-            {clienteSel && cuenta ? cuenta.cliente.razonSocial : "Cuenta corriente unificada"}
+            {clienteSel && cuenta ? cuenta.cliente.razonSocial : "Cuentas corrientes"}
           </h1>
           <span className="badge bg-secondary">En desarrollo</span>
-          <div className="ms-auto">
-            {clienteSel
-              ? cuenta && <BotonExcel onClick={exportarCuenta} disabled={movimientos.length === 0} titulo="Descargar los movimientos" />
-              : <BotonExcel onClick={exportarSaldos} disabled={filas.length === 0} titulo="Descargar los saldos" />}
+          <div className="ms-auto d-flex flex-wrap gap-2">
+            {!clienteSel && <BotonExcel onClick={exportarSaldos} disabled={filas.length === 0} titulo="Descargar los saldos" />}
+            {/* Registrar pago: el cobro es de UNA empresa (entra a su caja). */}
+            {empresasCobro.map((e) => (
+              <button key={e.clave} className="btn btn-success btn-sm"
+                onClick={() => setCobro({ empresa: e.clave, cliente: clienteSel || "" })}>
+                <i className="bi bi-cash-coin me-1"></i>
+                {empresasCobro.length > 1 || empresas.length > 1 ? `Pago ${e.nombre}` : "Registrar pago"}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -211,25 +463,29 @@ const CuentasCorrientesGrupoPage = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {filas.map((s) => (
-                        <tr key={s.cliente} role="button" onClick={() => abrirCliente(s.cliente)}>
-                          <td className="fw-semibold">
-                            {s.razonSocial}
-                            {s.codigo && <span className="text-muted small ms-2">#{s.codigo}</span>}
-                            {s.cuit && <span className="text-muted small ms-2">{s.cuit}</span>}
-                          </td>
-                          {!empresa && empresas.length > 1 && empresas.map((e) => (
-                            <td key={e.clave} className={`text-end small ${colorSaldo(s.porEmpresa[e.clave]?.saldo)}`}>
-                              {s.porEmpresa[e.clave] ? pesos(s.porEmpresa[e.clave].saldo) : <span className="text-muted">—</span>}
+                      {filas.map((s) => {
+                        const tope = s.porEmpresa.forratuc?.tope;
+                        return (
+                          <tr key={s.cliente} role="button" onClick={() => abrirCliente(s.cliente)}>
+                            <td className="fw-semibold">
+                              {s.razonSocial}
+                              {s.codigo && <span className="text-muted small ms-2">#{s.codigo}</span>}
+                              {s.cuit && <span className="text-muted small ms-2">{s.cuit}</span>}
                             </td>
-                          ))}
-                          <td className={`text-end fw-bold ${colorSaldo(s.saldoVista)}`}>
-                            {pesos(s.saldoVista)}
-                            {s.saldoVista < 0 && <div className="small fw-normal">a favor</div>}
-                          </td>
-                          <td className="small text-muted">{s.ultimoMovimiento ? formatearFechaLocal(s.ultimoMovimiento) : "—"}</td>
-                        </tr>
-                      ))}
+                            {!empresa && empresas.length > 1 && empresas.map((e) => (
+                              <td key={e.clave} className={`text-end small ${colorSaldo(s.porEmpresa[e.clave]?.saldo)}`}>
+                                {s.porEmpresa[e.clave] ? pesos(s.porEmpresa[e.clave].saldo) : <span className="text-muted">—</span>}
+                              </td>
+                            ))}
+                            <td className={`text-end fw-bold ${colorSaldo(s.saldoVista)}`}>
+                              {pesos(s.saldoVista)}
+                              {s.saldoVista < 0 && <div className="small fw-normal">a favor</div>}
+                              {empresa === "forratuc" && tope != null && <div className="small fw-normal text-muted">tope {pesos(tope)}</div>}
+                            </td>
+                            <td className="small text-muted">{s.ultimoMovimiento ? formatearFechaLocal(s.ultimoMovimiento) : "—"}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -248,7 +504,14 @@ const CuentasCorrientesGrupoPage = () => {
                 <div className="small text-muted">
                   {[cuenta.cliente.codigo && `Código ${cuenta.cliente.codigo}`, cuenta.cliente.cuit && `CUIT ${cuenta.cliente.cuit}`,
                     cuenta.cliente.telefono, cuenta.cliente.direccion].filter(Boolean).join(" · ")}
-                  <div className="mt-1 fst-italic">Los cobros se cargan en la cuenta corriente de cada empresa.</div>
+                  {forratucCta && (!empresa || empresa === "forratuc") && (
+                    <div className="mt-1">
+                      Forratuc: {forratucCta.tope == null ? "sin tope de cuenta corriente"
+                        : <>tope {pesos(forratucCta.tope)} · le quedan {pesos(Math.max(0, forratucCta.disponible))}</>}
+                      {" · "}
+                      {forratucCta.plazoPago != null ? `plazo de pago ${forratucCta.plazoPago} días` : "sin plazo de pago (no se controla la mora)"}
+                    </div>
+                  )}
                 </div>
                 <div className="d-flex flex-wrap gap-4 text-end">
                   {!empresa && empresasFiltro.length > 1 && empresasFiltro.map((e) => (
@@ -261,6 +524,38 @@ const CuentasCorrientesGrupoPage = () => {
                     <div className="small text-muted">{empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total"}</div>
                     <div className={`fs-4 fw-bold ${colorSaldo(saldoCuenta)}`}>{pesos(saldoCuenta)}</div>
                     {saldoCuenta < 0 && <div className="small text-success">a favor del cliente</div>}
+                  </div>
+                </div>
+              </div>
+
+              {/* Resumen de cuenta: de lo filtrado, con los movimientos (del período,
+                  si se elige) o solo con los comprobantes pendientes; papel o Excel. */}
+              <div className="d-flex flex-wrap align-items-end gap-2 mb-3 p-2 bg-light rounded">
+                <div>
+                  <label className="form-label small mb-1">Desde</label>
+                  <input type="date" className="form-control form-control-sm" value={desde} onChange={(e) => setDesde(e.target.value)} />
+                </div>
+                <div>
+                  <label className="form-label small mb-1">Hasta</label>
+                  <input type="date" className="form-control form-control-sm" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+                </div>
+                <div className="small text-muted align-self-center">Período del resumen con movimientos (vacío = todo)</div>
+                <div className="ms-auto d-flex flex-wrap gap-2">
+                  <div className="btn-group btn-group-sm">
+                    <button className="btn btn-outline-dark" onClick={() => resumen("movimientos")}>
+                      <i className="bi bi-printer me-1"></i>Resumen con movimientos
+                    </button>
+                    <button className="btn btn-outline-success" title="Excel" onClick={() => excelResumen("movimientos")}>
+                      <i className="bi bi-file-earmark-excel"></i>
+                    </button>
+                  </div>
+                  <div className="btn-group btn-group-sm">
+                    <button className="btn btn-outline-dark" onClick={() => resumen("pendientes")}>
+                      <i className="bi bi-printer me-1"></i>Comprobantes pendientes
+                    </button>
+                    <button className="btn btn-outline-success" title="Excel" onClick={() => excelResumen("pendientes")}>
+                      <i className="bi bi-file-earmark-excel"></i>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -287,10 +582,11 @@ const CuentasCorrientesGrupoPage = () => {
                         <th>Fecha</th>
                         <th>Empresa</th>
                         <th>Comprobante</th>
-                        <th>Observaciones</th>
+                        <th>Detalle</th>
                         <th className="text-end">Debe</th>
                         <th className="text-end">Haber</th>
                         <th className="text-end">Saldo</th>
+                        <th></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -299,13 +595,31 @@ const CuentasCorrientesGrupoPage = () => {
                           <td className="text-nowrap">{formatearFechaLocal(m.fecha)}</td>
                           <td><BadgeEmpresa clave={m.empresa} /></td>
                           <td className="text-nowrap fw-semibold">
-                            <span className={`badge me-1 ${m.haber > 0 ? "bg-success" : "bg-secondary"}`}>{m.concepto}</span>
+                            <span className={`badge me-1 ${m.tipo === "cobro" ? "bg-success" : "bg-secondary"}`}>{m.concepto}</span>
                             {m.numero}
                           </td>
-                          <td className="small text-muted">{m.observaciones}</td>
+                          <td className="small" style={{ maxWidth: 400 }}>{detalleMovimiento(m)}</td>
                           <td className="text-end">{m.debe ? pesos(m.debe) : ""}</td>
                           <td className="text-end">{m.haber ? pesos(m.haber) : ""}</td>
                           <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(m.saldo)}</td>
+                          <td className="text-end text-nowrap">
+                            {puedeImprimir(m) && (
+                              <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir" onClick={() => imprimirMovimiento(m)}>
+                                <i className="bi bi-printer"></i>
+                              </button>
+                            )}
+                            {llevaPrecios(m) && (
+                              <button className={`btn btn-sm ${m.documento.sinPrecio ? "btn-warning" : "btn-outline-secondary"}`}
+                                title="Poner / corregir precios" onClick={() => ponerPrecios(m)}>
+                                <i className="bi bi-currency-dollar"></i>
+                              </button>
+                            )}
+                            {puedeAnular(m) && (
+                              <button className="btn btn-sm btn-outline-danger" title="Anular" onClick={() => anular(m)}>
+                                <i className="bi bi-x-circle"></i>
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -323,6 +637,7 @@ const CuentasCorrientesGrupoPage = () => {
                         <th>Fecha</th>
                         <th>Empresa</th>
                         <th>Comprobante</th>
+                        <th>Vence</th>
                         <th className="text-end">Total</th>
                         <th className="text-end">Pagado</th>
                         <th className="text-end">Pendiente</th>
@@ -335,10 +650,11 @@ const CuentasCorrientesGrupoPage = () => {
                           <td className="text-nowrap">{formatearFechaLocal(p.fecha)}</td>
                           <td><BadgeEmpresa clave={p.empresa} /></td>
                           <td className="fw-semibold">{p.numero}</td>
+                          <td className="small text-muted">{p.vencimiento ? formatearFechaLocal(p.vencimiento) : "—"}</td>
                           <td className="text-end">{pesos(p.total)}</td>
                           <td className="text-end">{p.pagado ? pesos(p.pagado) : ""}</td>
                           <td className="text-end fw-bold text-danger">{pesos(p.pendiente)}</td>
-                          <td className={`text-end ${p.diasAtraso > 0 ? "text-danger fw-semibold" : "text-muted"}`}>
+                          <td className={`text-end ${p.diasAtraso > 7 ? "text-danger fw-semibold" : p.diasAtraso > 0 ? "text-warning fw-semibold" : "text-muted"}`}>
                             {p.diasAtraso == null ? "—" : p.diasAtraso > 0 ? p.diasAtraso : "al día"}
                           </td>
                         </tr>
@@ -346,7 +662,7 @@ const CuentasCorrientesGrupoPage = () => {
                     </tbody>
                     <tfoot>
                       <tr className="fw-bold">
-                        <td colSpan={5} className="text-end">Total pendiente</td>
+                        <td colSpan={6} className="text-end">Total pendiente</td>
                         <td className="text-end text-danger">{pesos(pendientes.reduce((a, p) => a + p.pendiente, 0))}</td>
                         <td></td>
                       </tr>
@@ -378,6 +694,23 @@ const CuentasCorrientesGrupoPage = () => {
             </div>
           </div>
         ))}
+
+        {/* ══ MODAL: REGISTRAR PAGO (de una empresa) ══ */}
+        {cobro && (
+          <RegistrarPagoModal
+            key={cobro.empresa}
+            clientes={clientes.filter(COBRO[cobro.empresa].clientes)}
+            mediosPago={medios[cobro.empresa]}
+            clienteInicial={cobro.cliente}
+            obtenerCuenta={COBRO[cobro.empresa].obtenerCuenta}
+            registrar={COBRO[cobro.empresa].registrar}
+            imprimir={COBRO[cobro.empresa].imprimir}
+            campoImputacion={COBRO[cobro.empresa].campoImputacion}
+            etiquetaComprobante={COBRO[cobro.empresa].etiquetaComprobante}
+            onClose={() => setCobro(null)}
+            onRegistrado={() => { setCobro(null); refrescar(); }}
+          />
+        )}
       </div>
     </Layout>
   );

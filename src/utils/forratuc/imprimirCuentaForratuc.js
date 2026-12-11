@@ -42,10 +42,10 @@ const documento = (titulo, cuerpo) => `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"/><title>${escapeHtml(titulo)}</title><style>${ESTILOS}</style></head>
 <body>${cuerpo}</body></html>`;
 
-const encabezado = (titulo, extra = "") => {
+const encabezado = (titulo, extra = "", marca = "FORRATUC") => {
   const ahora = new Date().toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
   return `<header>
-    <div><div class="marca">FORRATUC</div><div class="titulo">${escapeHtml(titulo)}</div></div>
+    <div><div class="marca">${escapeHtml(marca)}</div><div class="titulo">${escapeHtml(titulo)}</div></div>
     <div class="datos">${extra}<div><strong>Impreso:</strong> ${escapeHtml(ahora)}</div></div>
   </header>`;
 };
@@ -80,7 +80,9 @@ export const movimientosDelPeriodo = (cuenta, { desde, hasta } = {}) => {
   return { saldoAnterior, movimientos, saldoFinal };
 };
 
-export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, hasta, detalle = () => "" } = {}) => {
+// La cuenta UNIFICADA del grupo (2026-12-11) lo usa también: pasa `marca` (el
+// nombre de arriba del papel) y cada movimiento trae su `concepto` y su empresa.
+export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, hasta, detalle = () => "", marca = "FORRATUC" } = {}) => {
   let cuerpo;
   if (modo === "pendientes") {
     const pend = [...(cuenta.pendientes || [])].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
@@ -95,7 +97,7 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
       <td class="num">${p.pagado ? pesos(p.pagado) : ""}</td>
       <td class="num"><strong>${pesos(p.pendiente)}</strong></td>
     </tr>`).join("");
-    cuerpo = `${encabezado("RESUMEN DE CUENTA — COMPROBANTES PENDIENTES")}
+    cuerpo = `${encabezado("RESUMEN DE CUENTA — COMPROBANTES PENDIENTES", "", marca)}
       ${bloqueCliente(cuenta)}
       <table>
         <thead><tr><th>Fecha</th><th>Comprobante</th><th>Vence</th><th class="num">Atraso (días)</th>
@@ -116,13 +118,13 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
     const totHaber = movimientos.reduce((a, m) => a + (m.haber || 0), 0);
     const filas = movimientos.map((m) => `<tr>
       <td>${escapeHtml(fecha(m.fecha))}</td>
-      <td>${m.tipo === "presupuesto" ? "Presupuesto" : m.tipo === "comprobante" ? "Remito" : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"} ${escapeHtml(m.numero)}</td>
+      <td>${m.concepto ? escapeHtml(m.concepto) : m.tipo === "presupuesto" ? "Presupuesto" : m.tipo === "comprobante" ? "Remito" : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"} ${escapeHtml(m.numero)}</td>
       <td class="gris">${escapeHtml(detalle(m) || "")}</td>
       <td class="num">${m.debe ? pesos(m.debe) : ""}</td>
       <td class="num">${m.haber ? pesos(m.haber) : ""}</td>
       <td class="num"><strong>${pesos(m.saldo)}</strong></td>
     </tr>`).join("");
-    cuerpo = `${encabezado("RESUMEN DE CUENTA — MOVIMIENTOS", periodo)}
+    cuerpo = `${encabezado("RESUMEN DE CUENTA — MOVIMIENTOS", periodo, marca)}
       ${bloqueCliente(cuenta)}
       <table>
         <thead><tr><th>Fecha</th><th>Comprobante</th><th>Detalle</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
