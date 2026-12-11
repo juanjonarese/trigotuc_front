@@ -65,6 +65,7 @@ const ForratucListasPreciosPage = lazyConRecarga(() => import("./pages/forratuc/
 const ForratucCajaPage = lazyConRecarga(() => import("./pages/forratuc/ForratucCajaPage"));
 const AvicolaProductosPage = lazyConRecarga(() => import("./pages/AvicolaProductosPage"));
 const AvicolaCuentasCorrientesPage = lazyConRecarga(() => import("./pages/AvicolaCuentasCorrientesPage"));
+const CuentasCorrientesGrupoPage = lazyConRecarga(() => import("./pages/CuentasCorrientesGrupoPage"));
 const AvicolaListasPreciosPage = lazyConRecarga(() => import("./pages/AvicolaListasPreciosPage"));
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -128,6 +129,7 @@ function App() {
         <Route path="/clientes" element={<ProtectedRoute><ClientesPage /></ProtectedRoute>} />
         <Route path="/personal" element={<ProtectedRoute><PersonalPage /></ProtectedRoute>} />
         <Route path="/camiones" element={<ProtectedRoute><CamionesPage /></ProtectedRoute>} />
+        <Route path="/cuentas-corrientes" element={<ProtectedRoute><CuentasCorrientesGrupoPage /></ProtectedRoute>} />
 
         {/* Frigorifico */}
         <Route path="/frigorifico" element={<ProtectedRoute><GranjaDashboardPage /></ProtectedRoute>} />

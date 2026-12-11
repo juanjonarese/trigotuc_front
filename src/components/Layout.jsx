@@ -277,6 +277,21 @@ const Layout = ({ children }) => {
                 )}
                 */}
 
+                {/* Cuenta corriente unificada (2026-12-11): del grupo, suma las de
+                    cada empresa. En desarrollo: solo superadmin. */}
+                {tienePermiso("grupo.cuentas-corrientes") && (
+                  <a
+                    href="#"
+                    className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
+                      isActive("/cuentas-corrientes") ? "text-white" : "text-white-50"
+                    }`}
+                    onClick={(e) => { e.preventDefault(); navigate("/cuentas-corrientes"); }}
+                  >
+                    <i className="bi bi-journals fs-5"></i>
+                    <span>Cta. cte. unificada</span>
+                  </a>
+                )}
+
                 {/* Actividad: solo superadmin. El log dice quién hizo cada cosa,
                     incluido el propio admin, así que mirarlo es del que audita.
                     El backend lo corta igual (esSuperAdmin en /auditoria). */}

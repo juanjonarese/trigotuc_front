@@ -61,7 +61,7 @@ export const inicioEmpresa = (clave, rolUsuario) =>
 // menú de la empresa en la que estabas (el padrón de clientes es uno solo).
 // Actividad vive bajo /frigorifico por historia, pero es del grupo: dice quién
 // hizo qué en todas.
-const RUTAS_DEL_GRUPO = ["/inicio", "/clientes", "/personal", "/camiones", "/frigorifico/historial-accesos"];
+const RUTAS_DEL_GRUPO = ["/inicio", "/clientes", "/personal", "/camiones", "/cuentas-corrientes", "/frigorifico/historial-accesos"];
 
 // Qué rutas son de cada empresa (2026-10-26). La avícola tiene la lista
 // explícita: antes era "todo lo que no es /forratuc", y con una tercera

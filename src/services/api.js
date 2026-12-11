@@ -2239,6 +2239,18 @@ export const eliminarSanidad = async (modulo, loteId, tipo, registroId) => {
   return handleResponse(response);
 };
 
+// ── Cuenta corriente UNIFICADA del grupo (2026-12-11) ─────────────────────────
+// Solo lectura: suma las cuentas de cada empresa. En desarrollo: solo superadmin.
+export const obtenerCuentasCorrientesGrupo = async () => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const obtenerCuentaClienteGrupo = async (clienteId) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes/${clienteId}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
 // ── Cuenta corriente de clientes de la AVÍCOLA (2026-12-03) ─────────────────
 // Saldos del sistema anterior (remitos pendientes al 30/11/2026) + cobros RCA-.
 // En desarrollo: solo superadmin.
