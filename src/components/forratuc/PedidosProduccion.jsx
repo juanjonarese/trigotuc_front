@@ -7,7 +7,7 @@ import BuscadorCliente from "../BuscadorCliente";
 import { clienteDeEmpresa } from "../../utils/empresas";
 import { obtenerFechaHoy } from "../../utils/dateUtils";
 import {
-  obtenerDepositoProduccion, listarPedidosProduccion, crearPedidoProduccion,
+  obtenerDepositoProduccion, listarPedidosProduccion, crearPedidoProduccion, editarPedidoProduccion,
   enviarPedidoProduccion, recibirPedidoProduccion, anularPedidoProduccion,
   entregarPedidoProduccion, deshacerEntregaPedidoProduccion, obtenerClientes,
 } from "../../services/api";
@@ -54,18 +54,23 @@ const ESTADO = {
 let siguiente = 1;
 const renglonVacio = () => ({ id: siguiente++, producto: "", cantidad: "" });
 
-// ── Modal: pedir (Forratuc), enviar (Producción) o recibir (Forratuc) ───────
+// ── Modal: pedir / editar (Forratuc), enviar (Producción) o recibir (Forratuc) ───────
 const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onListo }) => {
+  // Editar (11/12): el mismo formulario que pedir, cargado con el pedido pendiente.
+  const editando = modo === "editar";
+  const formulario = modo === "pedir" || editando;
   // Para quién (08/12): "" = reposición.
-  const [paraCliente, setParaCliente] = useState(false);
-  const [clienteId, setClienteId] = useState("");
+  const [paraCliente, setParaCliente] = useState(editando && Boolean(pedido?.cliente));
+  const [clienteId, setClienteId] = useState(editando && pedido?.cliente ? String(pedido.cliente) : "");
   // De qué depósito sale: al pedir se elige; al enviar/recibir, el del pedido.
   const [origen, setOrigen] = useState(pedido?.origen || "planta");
   const etiquetaOrigen = (origenes || []).find((o) => o.key === origen)?.etiqueta || pedido?.origenEtiqueta || "Depósito Producción";
   const corto = etiquetaOrigen.replace(/^Depósitos+/, "");
   const stockDe = (p) => p?.porDeposito?.[origen] ?? (origen === "planta" ? p?.cantidad : 0) ?? 0;
   const hay = Object.fromEntries((productos || []).map((p) => [p.alimento, stockDe(p)]));
-  const [renglones, setRenglones] = useState([renglonVacio()]);
+  const [renglones, setRenglones] = useState(() => (editando && pedido?.lineas?.length
+    ? pedido.lineas.map((l) => ({ id: siguiente++, producto: l.producto, cantidad: String(l.pedido) }))
+    : [renglonVacio()]));
   // Recibir directo (25/11): Forratuc recibe un pedido que Producción no puso en
   // camino (el camión llegó igual). Arranca en lo pedido y no pide motivo.
   const directo = modo === "recibir" && pedido?.estado === "pendiente";
@@ -73,12 +78,13 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
   const [cantidades, setCantidades] = useState(() =>
     Object.fromEntries((pedido?.lineas || []).map((l) => [l.producto, String(modo === "enviar" || directo ? l.pedido : l.enviado ?? 0)]))
   );
-  const [texto, setTexto] = useState("");
+  const [texto, setTexto] = useState(editando ? pedido?.observaciones || "" : "");
   const [saving, setSaving] = useState(false);
 
   const grupos = [];
   // Lo pedido entra a la Forrajería: solo lo que va ahí (25/11).
-  for (const p of (productos || []).filter((x) => x.activo && vaEnDeposito(x, "forrajeria") && vaEnDeposito(x, origen))) {
+  // Ni los de uso interno (11/12), que no se venden.
+  for (const p of (productos || []).filter((x) => x.activo && !x.usoInterno && vaEnDeposito(x, "forrajeria") && vaEnDeposito(x, origen))) {
     const titulo = grupoDeposito(p);
     const g = grupos.find((x) => x.titulo === titulo) || (grupos.push({ titulo, items: [] }), grupos[grupos.length - 1]);
     g.items.push(p);
@@ -92,7 +98,7 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
     e.preventDefault();
     let accion;
     let confirmar;
-    if (modo === "pedir") {
+    if (formulario) {
       const usados = renglones.filter((r) => r.producto || r.cantidad);
       if (usados.length === 0) return Swal.fire("Sin productos", "Cargá al menos un producto.", "warning");
       if (paraCliente && !clienteId) return Swal.fire("Falta el cliente", "Elegí el cliente, o marcá Reposición.", "warning");
@@ -101,9 +107,10 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
         if (!entero(r.cantidad, 1)) return Swal.fire("Cantidad", `Renglón ${i + 1}: de 1 en adelante, sin decimales.`, "warning");
       }
       const nombreCliente = paraCliente ? clientes.find((c) => String(c._id) === String(clienteId))?.razonSocial : null;
-      confirmar = `${nombreCliente ? `Para <strong>${escapeHtml(nombreCliente)}</strong>.<br>` : "Reposición del depósito.<br>"}Le pedís a Producción, del ${escapeHtml(etiquetaOrigen)}:<br>`;
+      confirmar = `${nombreCliente ? `Para <strong>${escapeHtml(nombreCliente)}</strong>.<br>` : "Reposición del depósito.<br>"}${editando ? "Queda así, del" : "Le pedís a Producción, del"} ${escapeHtml(etiquetaOrigen)}:<br>`;
       confirmar += `${usados.map((r) => `${escapeHtml(cant(Number(r.cantidad), porKey[r.producto]?.unidad))} ${escapeHtml(porKey[r.producto]?.etiqueta || "")}`).join("<br>")}`;
-      accion = () => crearPedidoProduccion({ origen, cliente: paraCliente ? clienteId : null, observaciones: texto.trim(), lineas: usados.map((r) => ({ producto: r.producto, cantidad: Number(r.cantidad) })) });
+      const datos = { origen, cliente: paraCliente ? clienteId : null, observaciones: texto.trim(), lineas: usados.map((r) => ({ producto: r.producto, cantidad: Number(r.cantidad) })) };
+      accion = () => (editando ? editarPedidoProduccion(pedido.id, datos) : crearPedidoProduccion(datos));
     } else {
       const campo = modo === "enviar" ? "enviado" : "recibido";
       for (const l of pedido.lineas) {
@@ -123,7 +130,7 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
         : recibirPedidoProduccion(pedido.id, { motivoDiferencia: texto.trim(), lineas });
     }
     const { isConfirmed } = await Swal.fire({
-      title: { pedir: "¿Hacer el pedido?", enviar: `¿Enviar el ${pedido?.numero}?`, recibir: `¿Recibir el ${pedido?.numero}?` }[modo],
+      title: { pedir: "¿Hacer el pedido?", editar: `¿Guardar los cambios del ${pedido?.numero}?`, enviar: `¿Enviar el ${pedido?.numero}?`, recibir: `¿Recibir el ${pedido?.numero}?` }[modo],
       html: confirmar, icon: "question", showCancelButton: true, confirmButtonText: "Sí", cancelButtonText: "Volver",
     });
     if (!isConfirmed) return;
@@ -131,7 +138,7 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
     try {
       const p = await accion();
       if (modo === "enviar") imprimirPedidoProduccion(p);
-      Swal.fire({ icon: "success", title: { pedir: `Pedido ${p.numero} hecho`, enviar: `${p.numero} enviado`, recibir: `${p.numero} recibido` }[modo], timer: 1600, showConfirmButton: false });
+      Swal.fire({ icon: "success", title: { pedir: `Pedido ${p.numero} hecho`, editar: `${p.numero} guardado`, enviar: `${p.numero} enviado`, recibir: `${p.numero} recibido` }[modo], timer: 1600, showConfirmButton: false });
       onListo?.(p);
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo guardar.", "error");
@@ -142,6 +149,7 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
 
   const titulo = {
     pedir: <><i className="bi bi-cart-plus me-2 text-primary"></i>Pedido a Producción</>,
+    editar: <><i className="bi bi-pencil me-2 text-primary"></i>Editar {pedido?.numero}</>,
     enviar: <><i className="bi bi-truck me-2 text-info"></i>Enviar {pedido?.numero} <small className="text-muted">desde {etiquetaOrigen}</small></>,
     recibir: <><i className="bi bi-box-arrow-in-down me-2 text-success"></i>Recibir {pedido?.numero}</>,
   }[modo];
@@ -156,7 +164,7 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
               <button type="button" className="btn-close" onClick={onClose} disabled={saving}></button>
             </div>
             <div className="modal-body">
-              {modo === "pedir" ? (
+              {formulario ? (
                 <>
                   <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <label className="form-label fw-semibold small mb-0">Para</label>
@@ -261,20 +269,20 @@ const PedidoModal = ({ modo, pedido, productos, origenes, clientes, onClose, onL
                 </>
               )}
 
-              {pedido?.observaciones && <div className="small mb-2"><strong>Pedido:</strong> {pedido.observaciones}</div>}
+              {!editando && pedido?.observaciones && <div className="small mb-2"><strong>Pedido:</strong> {pedido.observaciones}</div>}
               {modo === "recibir" && pedido?.observacionesEnvio && <div className="small mb-2"><strong>Producción:</strong> {pedido.observacionesEnvio}</div>}
               <label className="form-label fw-semibold small mb-1">
                 {modo === "recibir" ? <>Qué pasó {conDiferencia ? <span className="text-danger">* (no llegó lo enviado)</span> : <span className="text-muted fw-normal">(si algo no llegó bien)</span>}</> :
                   <>Observaciones <span className="text-muted fw-normal">(opcional)</span></>}
               </label>
               <input className="form-control" maxLength={250} value={texto} onChange={(e) => setTexto(e.target.value)}
-                placeholder={{ pedir: "Ej.: para el sábado", enviar: "Ej.: faltó una bolsa, se manda el lunes", recibir: "Ej.: una bolsa llegó rota" }[modo]} />
+                placeholder={{ pedir: "Ej.: para el sábado", editar: "Ej.: para el sábado", enviar: "Ej.: faltó una bolsa, se manda el lunes", recibir: "Ej.: una bolsa llegó rota" }[modo]} />
             </div>
             <div className="modal-footer">
               <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
               <button type="submit" className="btn btn-primary" disabled={saving}>
                 {saving && <span className="spinner-border spinner-border-sm me-1"></span>}
-                {{ pedir: "Hacer el pedido", enviar: "Enviar e imprimir remito", recibir: "Recibir" }[modo]}
+                {{ pedir: "Hacer el pedido", editar: "Guardar cambios", enviar: "Enviar e imprimir remito", recibir: "Recibir" }[modo]}
               </button>
             </div>
           </form>
@@ -452,6 +460,7 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
                     </table>
                     <div className="small text-muted">
                       {p.observaciones && <div><strong>Pedido:</strong> {p.observaciones}</div>}
+                      {p.fechaEdicion && <div>Editado {fechaHora(p.fechaEdicion)} por {p.editadoPorNombre || "—"}</div>}
                       {p.enviadoEn && <div>Enviado {fechaHora(p.enviadoEn)} por {p.enviadoPorNombre}{p.observacionesEnvio ? ` — ${p.observacionesEnvio}` : ""}</div>}
                       {p.recibidoEn && <div>Recibido {fechaHora(p.recibidoEn)} por {p.recibidoPorNombre}{p.motivoDiferencia ? ` — ${p.motivoDiferencia}` : ""}</div>}
                       {p.entrega && (
@@ -469,6 +478,12 @@ const PedidosProduccion = ({ lado = "forratuc" }) => {
                     {!esForratuc && p.estado === "pendiente" && (
                       <button className="btn btn-info btn-sm" onClick={() => setModal({ modo: "enviar", pedido: p })}>
                         <i className="bi bi-truck me-1"></i>Enviar
+                      </button>
+                    )}
+                    {esForratuc && p.estado === "pendiente" && (
+                      <button className="btn btn-outline-primary btn-sm" onClick={() => setModal({ modo: "editar", pedido: p })}
+                        title="Mientras Producción no lo envió">
+                        <i className="bi bi-pencil me-1"></i>Editar
                       </button>
                     )}
                     {esForratuc && (p.estado === "enviado" || p.estado === "pendiente") && (

@@ -469,6 +469,8 @@ export const listarPedidosProduccion = (filtros = {}) =>
   pedirPedidos(`?${new URLSearchParams(Object.entries(filtros).filter(([, v]) => v))}`);
 // { observaciones, lineas: [{ producto, cantidad }] }
 export const crearPedidoProduccion = (data) => pedirPedidos("", { method: "POST", body: data });
+// Lo mismo que el alta; solo pendiente (11/12).
+export const editarPedidoProduccion = (id, data) => pedirPedidos(`/${id}`, { method: "PUT", body: data });
 // { observaciones, lineas: [{ producto, enviado }] }
 export const enviarPedidoProduccion = (id, data) => pedirPedidos(`/${id}/enviar`, { method: "PATCH", body: data });
 // { motivoDiferencia, lineas: [{ producto, recibido }] }

@@ -323,7 +323,9 @@ const ForratucPresupuestosPage = () => {
   const etiquetaDeposito = depositos.find((d) => d.key === deposito)?.etiqueta || "";
   // Y los de depósito, solo donde van (25/11: los de solo Producción no se venden en la Forrajería).
   const hayEnDeposito = (prod) => Boolean(prod && (constantes?.origenesPorDeposito?.[deposito] || []).includes(prod.origen)
-    && (prod.origen !== "deposito" || !prod.depositos?.length || prod.depositos.includes(deposito)));
+    && (prod.origen !== "deposito" || !prod.depositos?.length || prod.depositos.includes(deposito))
+    // Uso interno (11/12): no se vende.
+    && !(prod.origen === "deposito" && prod.usoInterno));
 
   // Cada producto de cámara es UN stock (2026-11-02): el entero por especie y
   // calibre, el trozado por especie, corte y clase. Las cajas de trozado son de

@@ -81,6 +81,8 @@ const ForratucProductosPage = () => {
   const pasaDeposito = (p) => {
     if (filtroDeposito === "todos") return true;
     if (filtroDeposito === "comun") return p.origen === "deposito" && !p.depositos?.length;
+    if (filtroDeposito === "usoInterno") return !!p.usoInterno;
+    if (filtroDeposito === "venta") return !p.usoInterno;
     const [modo, key] = filtroDeposito.split(":");
     const ds = depositosDe(p);
     return modo === "solo" ? ds.length === 1 && ds[0] === key : ds.includes(key);
@@ -206,7 +208,9 @@ const ForratucProductosPage = () => {
       if (depositosCatalogo.length && !depositosCatalogo.some((d) => enDeposito(d.key)))
         return Swal.fire("Depósitos", "Tildá al menos un depósito donde está el producto.", "warning");
     }
-    const depositosPayload = form.propio && (form.origen === "deposito" || !form._id) ? { depositos: form.depositos || [] } : {};
+    // Uso interno (11/12): va con los depósitos (solo los de depósito propios).
+    const depositosPayload = form.propio && (form.origen === "deposito" || !form._id)
+      ? { depositos: form.depositos || [], usoInterno: !!form.usoInterno } : {};
     setSaving(true);
     try {
       // De uno de la avícola, solo si Forratuc lo vende. De una bolsa de
@@ -271,6 +275,8 @@ const ForratucProductosPage = () => {
               <select className="form-select form-select-sm" style={{ maxWidth: 260 }} value={filtroDeposito}
                 onChange={(e) => setFiltroDeposito(e.target.value)} title="Filtrar por depósito">
                 <option value="todos">Todos los productos</option>
+                <option value="venta">Los que se venden</option>
+                <option value="usoInterno">Uso interno</option>
                 <option value="comun">En todos los depósitos</option>
                 <optgroup label="Están en…">
                   {(constantes?.depositos || []).map((d) => <option key={d.key} value={`en:${d.key}`}>{d.etiqueta}</option>)}
@@ -304,6 +310,11 @@ const ForratucProductosPage = () => {
                             {p.depositos?.length > 0 && (
                               <span className="badge bg-info-subtle text-info-emphasis border ms-2 fw-normal" title="Depósitos donde está">
                                 Solo {p.depositos.map(etiquetaDepositoCorta).join(" y ")}
+                              </span>
+                            )}
+                            {p.usoInterno && (
+                              <span className="badge bg-warning-subtle text-warning-emphasis border ms-2 fw-normal" title="No se vende ni sale en el Stock">
+                                Uso interno
                               </span>
                             )}
                           </td>
@@ -460,6 +471,14 @@ const ForratucProductosPage = () => {
                           </div>
                           <div className="small text-muted">
                             Fuera de esos depósitos no se ingresa, no se vende, no se pide a Producción ni sale en el conteo.
+                          </div>
+                          <div className="form-check mt-2">
+                            <input id="usoInterno" type="checkbox" className="form-check-input"
+                              checked={!!form.usoInterno} onChange={(e) => set({ usoInterno: e.target.checked })} />
+                            <label htmlFor="usoInterno" className="form-check-label">Uso interno (no se vende)</label>
+                          </div>
+                          <div className="small text-muted">
+                            No sale en el Stock ni en la planilla de conteo de Forratuc, no se vende ni se pide a Producción. Producción lo sigue viendo en su depósito.
                           </div>
                         </div>
                       )}
