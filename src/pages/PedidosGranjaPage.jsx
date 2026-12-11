@@ -715,10 +715,12 @@ const PedidosGranjaPage = () => {
     : pedidos;
 
   const pendientesCount = pedidos.filter((p) => p.estado === "pendiente" || p.estado === "enviada").length;
-  // Excel: los pedidos del filtro de estado activo, con lo pedido y lo recibido
-  // en la misma fila para poder ver las diferencias de un vistazo.
+  // Excel: el listado COMPLETO de pedidos (todos los estados, del más nuevo al
+  // más viejo), con lo pedido y lo recibido en la misma fila para ver las
+  // diferencias. No sigue el filtro de la pantalla (11/12, pedido del usuario:
+  // arrancaba en "Pendientes" y bajaba uno solo, o nada).
   const exportarPedidosExcel = () => exportarTablaExcel({
-    filas: pedidosFiltrados,
+    filas: pedidos,
     nombreHoja: "Pedidos a granja",
     nombreArchivo: "Frigorifico_pedidos_granja",
     columnas: [
@@ -756,15 +758,12 @@ const PedidosGranjaPage = () => {
             <i className="bi bi-clipboard2-check me-2 text-success"></i>
             Pedidos a Granja
           </h1>
-          {/* Solo en "Mis Pedidos": es la solapa que tiene una lista que exportar.
-              La de Granja son tarjetas de galpones, que ya se bajan desde Granja. */}
-          {tab === "pedidos" && (
-            <BotonExcel
-              onClick={exportarPedidosExcel}
-              disabled={pedidosFiltrados.length === 0}
-              titulo="Descargar pedidos (según el filtro de estado)"
-            />
-          )}
+          {/* En las dos solapas: baja siempre todos los pedidos. */}
+          <BotonExcel
+            onClick={exportarPedidosExcel}
+            disabled={loading || pedidos.length === 0}
+            titulo="Descargar todos los pedidos"
+          />
         </div>
 
         {/* Solapas */}
