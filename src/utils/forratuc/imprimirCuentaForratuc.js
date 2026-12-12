@@ -13,6 +13,9 @@ import { imprimirHtml } from "../imprimirHtml";
 
 const pesos = (n) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(Number(n || 0));
+// Saldo a la vista (12/12): deuda en negativo, saldo a favor en positivo. Lo que
+// llega es debe − haber (deuda positiva): se da vuelta solo al imprimir.
+const vista = (n) => (n ? -n : 0);
 const fecha = (d) => (d ? formatearFechaLocal(d) : "—");
 const dia = (d) => new Date(d).toISOString().slice(0, 10);
 
@@ -108,7 +111,7 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
         </tbody>
       </table>
       ${cuenta.saldoAFavor > 0 ? `<div class="nota">Tiene ${pesos(cuenta.saldoAFavor)} a cuenta (saldo a favor).</div>` : ""}
-      <div class="nota">Saldo de la cuenta: <strong>${pesos(cuenta.saldo)}</strong>.${cuenta.plazoPago == null ? " Sin plazo de pago cargado: la columna de atraso muestra los días desde el comprobante." : ""}</div>`;
+      <div class="nota">Saldo de la cuenta: <strong>${pesos(vista(cuenta.saldo))}</strong>.${cuenta.plazoPago == null ? " Sin plazo de pago cargado: la columna de atraso muestra los días desde el comprobante." : ""}</div>`;
   } else {
     const { saldoAnterior, movimientos, saldoFinal } = movimientosDelPeriodo(cuenta, { desde, hasta });
     const periodo = desde || hasta
@@ -122,19 +125,19 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
       <td class="gris">${escapeHtml(detalle(m) || "")}</td>
       <td class="num">${m.debe ? pesos(m.debe) : ""}</td>
       <td class="num">${m.haber ? pesos(m.haber) : ""}</td>
-      <td class="num"><strong>${pesos(m.saldo)}</strong></td>
+      <td class="num"><strong>${pesos(vista(m.saldo))}</strong></td>
     </tr>`).join("");
     cuerpo = `${encabezado("RESUMEN DE CUENTA — MOVIMIENTOS", periodo, marca)}
       ${bloqueCliente(cuenta)}
       <table>
         <thead><tr><th>Fecha</th><th>Comprobante</th><th>Detalle</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
         <tbody>
-          ${desde ? `<tr class="anterior"><td colspan="5">Saldo anterior</td><td class="num">${pesos(saldoAnterior)}</td></tr>` : ""}
+          ${desde ? `<tr class="anterior"><td colspan="5">Saldo anterior</td><td class="num">${pesos(vista(saldoAnterior))}</td></tr>` : ""}
           ${filas || `<tr><td colspan="6" class="gris">Sin movimientos en el período.</td></tr>`}
-          <tr class="total"><td colspan="3">Totales del período</td><td class="num">${pesos(totDebe)}</td><td class="num">${pesos(totHaber)}</td><td class="num">${pesos(saldoFinal)}</td></tr>
+          <tr class="total"><td colspan="3">Totales del período</td><td class="num">${pesos(totDebe)}</td><td class="num">${pesos(totHaber)}</td><td class="num">${pesos(vista(saldoFinal))}</td></tr>
         </tbody>
       </table>
-      <div class="nota">Saldo positivo: lo que el cliente debe. Saldo de la cuenta hoy: <strong>${pesos(cuenta.saldo)}</strong>.</div>`;
+      <div class="nota">Saldo negativo: lo que el cliente debe; positivo: saldo a favor. Saldo de la cuenta hoy: <strong>${pesos(vista(cuenta.saldo))}</strong>.</div>`;
   }
   imprimirHtml(documento(`Resumen de cuenta ${cuenta.cliente?.razonSocial || ""}`, `<div>${cuerpo}</div>`));
 };

@@ -51,6 +51,10 @@ import {
 const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 const redondear = (n) => Math.round(n * 100) / 100;
 const colorSaldo = (s) => (s > 0 ? "text-danger" : s < 0 ? "text-success" : "");
+// Signo del saldo A LA VISTA (12/12, pedido del usuario): la deuda va en NEGATIVO
+// y el saldo a favor en POSITIVO. Por dentro (back y cálculos) el saldo sigue
+// siendo debe − haber (deuda positiva): solo se da vuelta al mostrarlo.
+const vista = (n) => (n ? -n : 0);
 // El nombre de arriba del papel del resumen.
 const MARCA = { avicola: "TRIGOTUC AVÍCOLA", forratuc: "FORRATUC" };
 
@@ -172,8 +176,8 @@ const CuentasCorrientesGrupoPage = () => {
       { header: "Cliente", valor: (s) => s.razonSocial },
       { header: "Código", valor: (s) => s.codigo },
       { header: "CUIT", valor: (s) => s.cuit },
-      ...(empresa ? [] : empresas.map((e) => ({ header: e.nombre, valor: (s) => s.porEmpresa[e.clave]?.saldo ?? 0 }))),
-      { header: empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total", valor: (s) => s.saldoVista },
+      ...(empresa ? [] : empresas.map((e) => ({ header: e.nombre, valor: (s) => vista(s.porEmpresa[e.clave]?.saldo ?? 0) }))),
+      { header: empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total", valor: (s) => vista(s.saldoVista) },
     ],
   });
 
@@ -216,7 +220,7 @@ const CuentasCorrientesGrupoPage = () => {
     const nombre = esCobro ? "el recibo" : "el remito";
     const motivo = await pedirMotivo(
       `¿Anular ${nombre} ${escapeHtml(m.numero)} de ${escapeHtml(nombreEmpresa(m.empresa))}?`,
-      esCobro ? `El saldo del cliente vuelve a subir ${pesos(m.haber)}.` : `Sale de la cuenta: el saldo baja ${pesos(m.debe)}.`
+      esCobro ? `La deuda del cliente vuelve a subir ${pesos(m.haber)}.` : `Sale de la cuenta: la deuda baja ${pesos(m.debe)}.`
     );
     if (!motivo) return;
     const fn = m.empresa === "avicola"
@@ -375,7 +379,7 @@ const CuentasCorrientesGrupoPage = () => {
         { header: "Detalle", valor: detalleTexto },
         { header: "Debe", valor: (m) => m.debe || 0 },
         { header: "Haber", valor: (m) => m.haber || 0 },
-        { header: "Saldo", valor: (m) => m.saldo },
+        { header: "Saldo", valor: (m) => vista(m.saldo) },
       ],
     }) || Swal.fire("Sin movimientos", "No hay movimientos en ese período.", "info");
   };
@@ -475,11 +479,11 @@ const CuentasCorrientesGrupoPage = () => {
                             </td>
                             {!empresa && empresas.length > 1 && empresas.map((e) => (
                               <td key={e.clave} className={`text-end small ${colorSaldo(s.porEmpresa[e.clave]?.saldo)}`}>
-                                {s.porEmpresa[e.clave] ? pesos(s.porEmpresa[e.clave].saldo) : <span className="text-muted">—</span>}
+                                {s.porEmpresa[e.clave] ? pesos(vista(s.porEmpresa[e.clave].saldo)) : <span className="text-muted">—</span>}
                               </td>
                             ))}
                             <td className={`text-end fw-bold ${colorSaldo(s.saldoVista)}`}>
-                              {pesos(s.saldoVista)}
+                              {pesos(vista(s.saldoVista))}
                               {s.saldoVista < 0 && <div className="small fw-normal">a favor</div>}
                               {empresa === "forratuc" && tope != null && <div className="small fw-normal text-muted">tope {pesos(tope)}</div>}
                             </td>
@@ -517,12 +521,12 @@ const CuentasCorrientesGrupoPage = () => {
                   {!empresa && empresasFiltro.length > 1 && empresasFiltro.map((e) => (
                     <div key={e.clave}>
                       <div className="small text-muted">{e.nombre}</div>
-                      <div className={`fw-semibold ${colorSaldo(cuenta.porEmpresa[e.clave]?.saldo)}`}>{pesos(cuenta.porEmpresa[e.clave]?.saldo)}</div>
+                      <div className={`fw-semibold ${colorSaldo(cuenta.porEmpresa[e.clave]?.saldo)}`}>{pesos(vista(cuenta.porEmpresa[e.clave]?.saldo))}</div>
                     </div>
                   ))}
                   <div>
                     <div className="small text-muted">{empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total"}</div>
-                    <div className={`fs-4 fw-bold ${colorSaldo(saldoCuenta)}`}>{pesos(saldoCuenta)}</div>
+                    <div className={`fs-4 fw-bold ${colorSaldo(saldoCuenta)}`}>{pesos(vista(saldoCuenta))}</div>
                     {saldoCuenta < 0 && <div className="small text-success">a favor del cliente</div>}
                   </div>
                 </div>
@@ -601,7 +605,7 @@ const CuentasCorrientesGrupoPage = () => {
                           <td className="small" style={{ maxWidth: 400 }}>{detalleMovimiento(m)}</td>
                           <td className="text-end">{m.debe ? pesos(m.debe) : ""}</td>
                           <td className="text-end">{m.haber ? pesos(m.haber) : ""}</td>
-                          <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(m.saldo)}</td>
+                          <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(vista(m.saldo))}</td>
                           <td className="text-end text-nowrap">
                             {puedeImprimir(m) && (
                               <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir" onClick={() => imprimirMovimiento(m)}>
