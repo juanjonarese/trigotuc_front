@@ -392,7 +392,6 @@ const CuentasCorrientesGrupoPage = () => {
             <i className="bi bi-journals me-2 text-secondary"></i>
             {clienteSel && cuenta ? cuenta.cliente.razonSocial : "Cuentas corrientes"}
           </h1>
-          <span className="badge bg-secondary">En desarrollo</span>
           <div className="ms-auto d-flex flex-wrap gap-2">
             {!clienteSel && <BotonExcel onClick={exportarSaldos} disabled={filas.length === 0} titulo="Descargar los saldos" />}
             {/* Registrar pago: el cobro es de UNA empresa (entra a su caja). */}
