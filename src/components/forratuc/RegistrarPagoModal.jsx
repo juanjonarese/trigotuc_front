@@ -147,7 +147,7 @@ const RegistrarPagoModal = ({
                   <BuscadorCliente clientes={clientes} value={cobro.cliente} onChange={elegirCliente} />
                   {saldo != null && (
                     <div className="small mt-1">
-                      Saldo actual: <strong className={saldo > 0 ? "text-danger" : ""}>{pesos(saldo)}</strong>
+                      Saldo actual: <strong className={saldo > 0 ? "text-danger" : ""}>{pesos(saldo ? -saldo : 0)}</strong>{/* deuda en negativo (12/12) */}
                       {total > 0 && <> · queda en <strong>{pesos(saldo - total)}</strong></>}
                       {cuenta.saldoAFavor > 0 && <span className="text-success ms-2">(tiene {pesos(cuenta.saldoAFavor)} a favor)</span>}
                     </div>

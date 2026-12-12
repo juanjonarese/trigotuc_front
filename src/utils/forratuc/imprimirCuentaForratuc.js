@@ -149,7 +149,7 @@ export const imprimirInformeMora = (clientes, { diasGracia = 7, filtro = "" } = 
         <span class="gris" style="font-weight:normal">${escapeHtml([c.celular, c.sinPlazo ? "sin plazo" : `plazo ${c.plazoPago} días`, c.tope != null ? `límite ${pesos(c.tope)}` : null].filter(Boolean).join(" · "))}</span></td>
       <td class="num">${c.atrasoMax > 0 ? `${c.atrasoMax} días` : c.sinPlazo ? `${c.antiguedadMax} días*` : "al día"}</td>
       <td class="num">${pesos(c.vencido)}</td>
-      <td class="num">${pesos(c.saldo)}</td>
+      <td class="num">${pesos(vista(c.saldo))}</td>
     </tr>
     ${(c.pendientes || []).map((p) => `<tr>
       <td class="gris">${escapeHtml(fecha(p.fecha))} · ${escapeHtml(p.numero)}</td>
@@ -162,10 +162,10 @@ export const imprimirInformeMora = (clientes, { diasGracia = 7, filtro = "" } = 
   const totSaldo = clientes.reduce((a, c) => a + c.saldo, 0);
   const cuerpo = `${encabezado("INFORME DE CLIENTES EN MORA", filtro ? `<div><strong>Filtro:</strong> ${escapeHtml(filtro)}</div>` : "")}
     <table>
-      <thead><tr><th colspan="2">Cliente / comprobante</th><th class="num">Atraso</th><th class="num">Vencido</th><th class="num">Debe</th></tr></thead>
+      <thead><tr><th colspan="2">Cliente / comprobante</th><th class="num">Atraso</th><th class="num">Vencido</th><th class="num">Saldo</th></tr></thead>
       <tbody>
         ${filas || `<tr><td colspan="5" class="gris">No hay clientes con deuda.</td></tr>`}
-        <tr class="total"><td colspan="3">Total (${clientes.length} clientes)</td><td class="num">${pesos(totVencido)}</td><td class="num">${pesos(totSaldo)}</td></tr>
+        <tr class="total"><td colspan="3">Total (${clientes.length} clientes)</td><td class="num">${pesos(totVencido)}</td><td class="num">${pesos(vista(totSaldo))}</td></tr>
       </tbody>
     </table>
     <div class="nota">Cada comprobante vence a su fecha + el plazo de pago del cliente. Con algo vencido hace más de ${diasGracia} días

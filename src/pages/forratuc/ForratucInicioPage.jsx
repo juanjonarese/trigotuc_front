@@ -197,7 +197,7 @@ const ForratucInicioPage = () => {
               <Tile titulo="Ticket promedio" valor={pesos(t.ticketPromedio)} />
               <Tile titulo="A cuenta corriente" valor={pesos(t.cuentaCorriente)} sub="vendido en el período" />
               <Tile titulo="Cobranza" valor={pesos(t.cobranza)} sub="pagos de cuenta corriente" />
-              <Tile titulo="Deuda de clientes" valor={pesos(t.deudaCuentasCorrientes)} sub={`hoy · ${t.clientesConDeuda} ${t.clientesConDeuda === 1 ? "cliente" : "clientes"}`} />
+              <Tile titulo="Deuda de clientes" valor={pesos(t.deudaCuentasCorrientes ? -t.deudaCuentasCorrientes : 0)} /* deuda en negativo (12/12) */ sub={`hoy · ${t.clientesConDeuda} ${t.clientesConDeuda === 1 ? "cliente" : "clientes"}`} />
             </div>
 
             {/* ── Ventas por día (o por mes) ── */}

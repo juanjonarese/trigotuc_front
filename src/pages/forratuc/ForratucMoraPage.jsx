@@ -61,7 +61,8 @@ const ForratucMoraPage = () => {
 
   const kpi = {
     deben: clientes.length,
-    deuda: clientes.reduce((a, c) => a + c.saldo, 0),
+    // Deuda en negativo a la vista (12/12, pedido del usuario).
+    deuda: -clientes.reduce((a, c) => a + c.saldo, 0) || 0,
     vencido: clientes.reduce((a, c) => a + c.vencido, 0),
     bloqueados: clientes.filter((c) => c.bloqueado).length,
     sinPlazo: clientes.filter((c) => c.sinPlazo).length,
@@ -73,7 +74,7 @@ const ForratucMoraPage = () => {
     return `Hola ${c.razonSocial}, te escribimos de Forratuc. ` +
       (vencidos.length
         ? `Tenés comprobantes vencidos por ${pesos(c.vencido)}:\n${detalle}\n`
-        : `Tu saldo en cuenta corriente es de ${pesos(c.saldo)}. `) +
+        : `Tu saldo en cuenta corriente es de ${pesos(-c.saldo)}. `) +
       `¿Cuándo podés pasar a regularizar? Gracias.`;
   };
 
@@ -93,7 +94,7 @@ const ForratucMoraPage = () => {
       { header: "Antigüedad de la deuda (días)", valor: (c) => c.antiguedadMax },
       { header: "Vencido", valor: (c) => c.vencido },
       { header: "Por vencer", valor: (c) => c.porVencer },
-      { header: "Debe", valor: (c) => c.saldo },
+      { header: "Saldo", valor: (c) => -c.saldo },
       { header: "Bloqueado", valor: (c) => (c.bloqueado ? "Sí" : "") },
       { header: "Pendientes", valor: (c) => (c.pendientes || []).map((p) => `${p.numero} ${Math.round(p.pendiente)}`).join(" · ") },
     ],
@@ -171,7 +172,7 @@ const ForratucMoraPage = () => {
                       <th className="text-end">Atraso</th>
                       <th className="text-end">Vencido</th>
                       <th className="text-end">Por vencer</th>
-                      <th className="text-end">Debe</th>
+                      <th className="text-end">Saldo</th>
                       <th></th>
                     </tr>
                   </thead>
@@ -198,7 +199,7 @@ const ForratucMoraPage = () => {
                             </td>
                             <td className="text-end text-danger">{c.vencido ? pesos(c.vencido) : "—"}</td>
                             <td className="text-end">{c.porVencer ? pesos(c.porVencer) : "—"}</td>
-                            <td className="text-end fw-bold">{pesos(c.saldo)}</td>
+                            <td className="text-end fw-bold text-danger">{pesos(-c.saldo)}</td>
                             <td className="text-end" onClick={(e) => e.stopPropagation()}>
                               {wa && (
                                 <a className="btn btn-sm btn-outline-success" title="Escribirle por WhatsApp" target="_blank" rel="noreferrer"

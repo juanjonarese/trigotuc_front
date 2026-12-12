@@ -202,12 +202,15 @@ const cantidadDeLinea = (l) =>
 // El saldo de la cuenta corriente (2026-11-12, pedido del usuario; sin el tope):
 // el de antes, este presupuesto y el que queda. Es la foto guardada al emitir
 // (o al editar), así la reimpresión dice lo mismo. Los anteriores no lo tienen.
+// Signo del saldo a la vista (12/12, pedido del usuario): deuda en NEGATIVO,
+// saldo a favor en POSITIVO. Lo que llega es debe − haber: se da vuelta al mostrarlo.
+const vista = (n) => (n ? -n : 0);
 const saldoCuentaPresupuesto = (p) => {
   if (p.saldoAnterior == null || p.saldoPosterior == null) return "";
   return `<div class="pago"><table class="pagos"><tbody>
-    <tr><td>Saldo anterior de la cuenta</td><td class="num">${pesos(p.saldoAnterior)}</td></tr>
-    <tr><td>Este presupuesto</td><td class="num">${pesos(p.total)}</td></tr>
-    <tr><td><strong>Saldo de la cuenta</strong></td><td class="num"><strong>${pesos(p.saldoPosterior)}</strong></td></tr>
+    <tr><td>Saldo anterior de la cuenta</td><td class="num">${pesos(vista(p.saldoAnterior))}</td></tr>
+    <tr><td>Este presupuesto</td><td class="num">${pesos(vista(p.total))}</td></tr>
+    <tr><td><strong>Saldo de la cuenta</strong></td><td class="num"><strong>${pesos(vista(p.saldoPosterior))}</strong></td></tr>
   </tbody></table></div>`;
 };
 
