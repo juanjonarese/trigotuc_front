@@ -99,7 +99,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
       )}
 
       {/* Cuentas corrientes: desde el 12/12 abre la pantalla UNIFICADA (Avícola +
-          Forratuc). ⚠️ La cuenta de la Avícola sigue solo superadmin. */}
+          Forratuc). Sale a quien tenga tildada la cuenta de la Avícola en Accesos. */}
       {tienePermiso("avicola.cuentas-corrientes") && (
         <a
           href="#"
