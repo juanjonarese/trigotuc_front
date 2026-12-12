@@ -157,7 +157,8 @@ const CuentasCorrientesGrupoPage = () => {
       .filter((s) => !empresa || s.porEmpresa[empresa])
       .filter((s) => !q || `${s.razonSocial} ${s.codigo || ""} ${s.cuit || ""} ${s.telefono || ""}`.toLowerCase().includes(q))
       .map((s) => ({ ...s, saldoVista: empresa ? s.porEmpresa[empresa].saldo : s.saldo }))
-      .sort((a, b) => b.saldoVista - a.saldoVista);
+      // Alfabético A-Z por razón social (12/12, pedido del usuario).
+      .sort((a, b) => String(a.razonSocial || "").localeCompare(String(b.razonSocial || ""), "es", { sensitivity: "base" }));
   }, [saldos, empresa, busqueda]);
   const saldoDe = (s) => (empresa ? s.porEmpresa[empresa]?.saldo ?? 0 : s.saldo);
   const totalACobrar = saldos.reduce((a, s) => a + Math.max(0, saldoDe(s)), 0);
@@ -173,7 +174,6 @@ const CuentasCorrientesGrupoPage = () => {
       { header: "CUIT", valor: (s) => s.cuit },
       ...(empresa ? [] : empresas.map((e) => ({ header: e.nombre, valor: (s) => s.porEmpresa[e.clave]?.saldo ?? 0 }))),
       { header: empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total", valor: (s) => s.saldoVista },
-      { header: "Último movimiento", valor: (s) => (s.ultimoMovimiento ? formatearFechaLocal(s.ultimoMovimiento) : "") },
     ],
   });
 
@@ -462,7 +462,6 @@ const CuentasCorrientesGrupoPage = () => {
                           <th key={e.clave} className="text-end">{e.nombre}</th>
                         ))}
                         <th className="text-end">{empresa ? "Saldo" : "Saldo total"}</th>
-                        <th>Último movimiento</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -485,7 +484,6 @@ const CuentasCorrientesGrupoPage = () => {
                               {s.saldoVista < 0 && <div className="small fw-normal">a favor</div>}
                               {empresa === "forratuc" && tope != null && <div className="small fw-normal text-muted">tope {pesos(tope)}</div>}
                             </td>
-                            <td className="small text-muted">{s.ultimoMovimiento ? formatearFechaLocal(s.ultimoMovimiento) : "—"}</td>
                           </tr>
                         );
                       })}
