@@ -18,6 +18,7 @@ const ITEMS = [
   { ruta: "/forratuc/ordenes-carga", icono: "bi-truck", texto: "Órdenes de carga", permiso: "forratuc.ordenes-carga" },
   // Reparto en camión (2026-12-06, en desarrollo: solo superadmin).
   { ruta: "/forratuc/repartos", icono: "bi-signpost-split", texto: "Reparto en camión", permiso: "forratuc.repartos" },
+  // Cuentas corrientes: desde el 12/12 abre la pantalla UNIFICADA (Avícola + Forratuc).
   { ruta: "/forratuc/cuentas-corrientes", icono: "bi-journal-text", texto: "Cuentas corrientes", permiso: "forratuc.cuentas-corrientes" },
   // "Pagos" pasó a llamarse Cobranza el 2026-12-04 (observación del cliente).
   { ruta: "/forratuc/cobranza", icono: "bi-cash-coin", texto: "Cobranza", permiso: "forratuc.pagos" },

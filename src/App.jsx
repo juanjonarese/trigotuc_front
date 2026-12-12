@@ -50,7 +50,6 @@ const InicioPage = lazyConRecarga(() => import("./pages/InicioPage"));
 const SinPermisosPage = lazyConRecarga(() => import("./pages/SinPermisosPage"));
 const ForratucInicioPage = lazyConRecarga(() => import("./pages/forratuc/ForratucInicioPage"));
 const ForratucPresupuestosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucPresupuestosPage"));
-const ForratucCuentasCorrientesPage = lazyConRecarga(() => import("./pages/forratuc/ForratucCuentasCorrientesPage"));
 const ForratucPagosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucPagosPage"));
 const ForratucRepartosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucRepartosPage"));
 const ForratucMoraPage = lazyConRecarga(() => import("./pages/forratuc/ForratucMoraPage"));
@@ -64,7 +63,6 @@ const ForratucOrdenesCargaPage = lazyConRecarga(() => import("./pages/forratuc/F
 const ForratucListasPreciosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucListasPreciosPage"));
 const ForratucCajaPage = lazyConRecarga(() => import("./pages/forratuc/ForratucCajaPage"));
 const AvicolaProductosPage = lazyConRecarga(() => import("./pages/AvicolaProductosPage"));
-const AvicolaCuentasCorrientesPage = lazyConRecarga(() => import("./pages/AvicolaCuentasCorrientesPage"));
 const CuentasCorrientesGrupoPage = lazyConRecarga(() => import("./pages/CuentasCorrientesGrupoPage"));
 const AvicolaListasPreciosPage = lazyConRecarga(() => import("./pages/AvicolaListasPreciosPage"));
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -98,7 +96,8 @@ function App() {
             salidas que generan los presupuestos. */}
         <Route path="/forratuc/mostrador" element={<ProtectedRoute><ForratucPresupuestosPage /></ProtectedRoute>} />
         <Route path="/forratuc/salidas" element={<ProtectedRoute><SalidaMostradorPage /></ProtectedRoute>} />
-        <Route path="/forratuc/cuentas-corrientes" element={<ProtectedRoute><ForratucCuentasCorrientesPage /></ProtectedRoute>} />
+        {/* Cuentas corrientes (12/12): una sola pantalla, la unificada, desde el menú de cada empresa. */}
+        <Route path="/forratuc/cuentas-corrientes" element={<ProtectedRoute><CuentasCorrientesGrupoPage /></ProtectedRoute>} />
         {/* "Pagos" pasó a llamarse Cobranza el 2026-12-04; la ruta vieja redirige. */}
         <Route path="/forratuc/cobranza" element={<ProtectedRoute><ForratucPagosPage /></ProtectedRoute>} />
         <Route path="/forratuc/pagos" element={<Navigate to="/forratuc/cobranza" replace />} />
@@ -122,14 +121,14 @@ function App() {
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         {/* Productos de la avícola (2026-11-04): los administra ella; los vende Forratuc. */}
         <Route path="/avicola/productos" element={<ProtectedRoute><AvicolaProductosPage /></ProtectedRoute>} />
-        <Route path="/avicola/cuentas-corrientes" element={<ProtectedRoute><AvicolaCuentasCorrientesPage /></ProtectedRoute>} />
+        <Route path="/avicola/cuentas-corrientes" element={<ProtectedRoute><CuentasCorrientesGrupoPage /></ProtectedRoute>} />
         <Route path="/avicola/listas-precios" element={<ProtectedRoute><AvicolaListasPreciosPage /></ProtectedRoute>} />
         {/* Proyección vive en la raíz del menú (cruza Reproductores y Granja). */}
         <Route path="/proyeccion" element={<ProtectedRoute><ProyeccionPage /></ProtectedRoute>} />
         <Route path="/clientes" element={<ProtectedRoute><ClientesPage /></ProtectedRoute>} />
         <Route path="/personal" element={<ProtectedRoute><PersonalPage /></ProtectedRoute>} />
         <Route path="/camiones" element={<ProtectedRoute><CamionesPage /></ProtectedRoute>} />
-        <Route path="/cuentas-corrientes" element={<ProtectedRoute><CuentasCorrientesGrupoPage /></ProtectedRoute>} />
+        <Route path="/cuentas-corrientes" element={<Navigate to="/forratuc/cuentas-corrientes" replace />} />
 
         {/* Frigorifico */}
         <Route path="/frigorifico" element={<ProtectedRoute><GranjaDashboardPage /></ProtectedRoute>} />

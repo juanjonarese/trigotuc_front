@@ -42,7 +42,10 @@ import {
  * a las órdenes de carga y el resumen de cuenta. Cada acción llama a la ruta de
  * SU empresa: el cobro sigue siendo de una empresa (decisión del usuario), así
  * que al registrar un pago se elige de cuál.
- * En desarrollo: solo superadmin (sección `grupo.cuentas-corrientes`).
+ * Desde el 12/12 es LA pantalla de cuentas corrientes: la abre el ítem "Cuentas
+ * corrientes" de cada empresa (/avicola/… y /forratuc/cuentas-corrientes) y
+ * reemplazó a las dos de antes. Cada uno ve las empresas cuya cuenta tiene
+ * permiso (lo decide el back).
  */
 
 const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });

@@ -98,8 +98,8 @@ const MenuAvicola = ({ ctx, grupo }) => {
         </a>
       )}
 
-      {/* Cuentas corrientes (2026-12-03): saldos de clientes del sistema
-          anterior + cobros. ⚠️ Solo superadmin mientras se prueba. */}
+      {/* Cuentas corrientes: desde el 12/12 abre la pantalla UNIFICADA (Avícola +
+          Forratuc). ⚠️ La cuenta de la Avícola sigue solo superadmin. */}
       {tienePermiso("avicola.cuentas-corrientes") && (
         <a
           href="#"

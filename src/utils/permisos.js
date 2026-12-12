@@ -121,7 +121,6 @@ const RUTAS_PERMISO = [
   { ruta: "/forratuc", claves: ["forratuc.inicio"], exacta: true },
   { ruta: "/clientes", claves: ["altas.clientes"] },
   { ruta: "/camiones", claves: ["altas.camiones"] },
-  { ruta: "/cuentas-corrientes", claves: ["grupo.cuentas-corrientes"] },
   { ruta: "/personal", claves: ["superadmin"] },
 ];
 
