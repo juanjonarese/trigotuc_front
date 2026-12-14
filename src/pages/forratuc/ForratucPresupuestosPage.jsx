@@ -29,7 +29,7 @@ import {
   obtenerMiCajaForratuc,
   asignarListaClienteForratuc,
 } from "../../services/api";
-import { esConsumidorFinal } from "../../utils/clientes";
+import { esConsumidorFinal, CREDITO_BLOQUEA } from "../../utils/clientes";
 import SolicitudesEdicionPresupuesto from "../../components/forratuc/SolicitudesEdicionPresupuesto";
 import AutorizacionesForratuc from "../../components/forratuc/AutorizacionesForratuc";
 import { manejarAutorizacion } from "../../utils/forratuc/autorizacionForratuc";
@@ -108,6 +108,9 @@ const ForratucPresupuestosPage = () => {
   const [modoCliente, setModoCliente] = useState("padron"); // padron | final
   const [clienteId, setClienteId] = useState("");
   const [clienteNombre, setClienteNombre] = useState("");
+  // A nombre de qué razón social sale (14/12): "principal" o el _id de una de
+  // `cliente.razonesSociales`; "" = todavía no se eligió (se pregunta si tiene otras).
+  const [razonSocial, setRazonSocial] = useState("");
   const [renglones, setRenglones] = useState([renglonVacio()]);
   const [observaciones, setObservaciones] = useState("");
   // Forma de pago (2026-10-29): uno de los tres botones. Cuenta corriente,
@@ -253,6 +256,7 @@ const ForratucPresupuestosPage = () => {
       setModoCliente("padron");
       setClienteId(String(p.cliente?._id || p.cliente));
       setClienteNombre("");
+      setRazonSocial(p.razonSocialEmision ? String(p.razonSocialEmision) : "principal");
     } else {
       setModoCliente("final");
       setClienteId("");
@@ -447,8 +451,10 @@ const ForratucPresupuestosPage = () => {
   // compra solo al contado.
   const clienteElegido = clientes.find((c) => String(c._id) === String(clienteId)) || null;
   const clienteSinCuenta = modoCliente === "padron" && esConsumidorFinal(clienteElegido);
+  const otrasRazones = modoCliente === "padron" ? clienteElegido?.razonesSociales || [] : [];
   const elegirCliente = async (id) => {
     setClienteId(id);
+    setRazonSocial("");
     const c = clientes.find((x) => String(x._id) === String(id));
     if (!c) return;
     if (esConsumidorFinal(c) && formaPago === "cuenta_corriente") {
@@ -651,6 +657,7 @@ const ForratucPresupuestosPage = () => {
     setFecha(obtenerFechaHoy());
     setClienteId("");
     setClienteNombre("");
+    setRazonSocial("");
     setRenglones([renglonVacio()]);
     setObservaciones("");
     setFormaPago("efectivo");
@@ -671,6 +678,8 @@ const ForratucPresupuestosPage = () => {
       return Swal.fire("Falta el cliente", "Elegí un cliente del padrón, o pasá a consumidor final.", "warning");
     if (modoCliente === "final" && !clienteNombre.trim())
       return Swal.fire("Falta el cliente", "Escribí el nombre de quien compra.", "warning");
+    if (otrasRazones.length > 0 && !razonSocial)
+      return Swal.fire("¿A nombre de quién?", `${clienteElegido.razonSocial} tiene otras razones sociales: elegí a cuál se emite el presupuesto.`, "warning");
 
     if (!deposito) return Swal.fire("Falta el depósito", "Elegí de qué depósito sale la venta.", "warning");
     const usados = renglones.filter((r) => r.producto || r.codigo.trim());
@@ -731,7 +740,9 @@ const ForratucPresupuestosPage = () => {
 
     const datos = {
       fecha,
-      ...(modoCliente === "padron" ? { cliente: clienteId } : { clienteNombre: clienteNombre.trim() }),
+      ...(modoCliente === "padron"
+        ? { cliente: clienteId, razonSocial: razonSocial && razonSocial !== "principal" ? razonSocial : null }
+        : { clienteNombre: clienteNombre.trim() }),
       deposito,
       lineas,
       ...(formaPago === "combinado"
@@ -1065,6 +1076,22 @@ const ForratucPresupuestosPage = () => {
                         <input className="form-control" placeholder="Nombre de quien compra" value={clienteNombre} onChange={(e) => setClienteNombre(e.target.value)} />
                       )}
                     </div>
+                    {otrasRazones.length > 0 && (
+                      <div className="mt-2">
+                        <label className="form-label small fw-semibold mb-1 text-primary">
+                          <i className="bi bi-building me-1"></i>¿A nombre de quién sale el presupuesto?
+                        </label>
+                        <select className={`form-select form-select-sm ${razonSocial ? "" : "border-warning"}`} value={razonSocial}
+                          onChange={(e) => setRazonSocial(e.target.value)}>
+                          <option value="">— Elegí la razón social —</option>
+                          <option value="principal">{clienteElegido.razonSocial}{clienteElegido.cuit ? ` · CUIT ${clienteElegido.cuit}` : ""}</option>
+                          {otrasRazones.map((r) => (
+                            <option key={r._id} value={r._id}>{r.razonSocial}{r.cuit ? ` · CUIT ${r.cuit}` : ""}</option>
+                          ))}
+                        </select>
+                        <div className="form-text mt-0">La cuenta corriente es la de {clienteElegido.razonSocial}: solo cambia el nombre en el papel.</div>
+                      </div>
+                    )}
                   </div>
                   <div className="col-12 col-sm-4 col-lg-3">
                     <label className="form-label fw-semibold small mb-1">Lista de precios</label>
@@ -1350,15 +1377,15 @@ const ForratucPresupuestosPage = () => {
                         <div className="mt-1">
                           <i className="bi bi-shield-lock me-1"></i>
                           Tope <strong>{pesos(saldoCliente.tope)}</strong> · le quedan <strong>{pesos(Math.max(0, saldoCliente.tope - deudaCliente))}</strong>.
-                          {superaTope && <strong className="ms-1">Este presupuesto pasa el tope: necesita autorización del superadmin.</strong>}
+                          {superaTope && <strong className="ms-1">Este presupuesto pasa el tope{CREDITO_BLOQUEA ? ": necesita autorización del superadmin." : " (advertencia)."}</strong>}
                         </div>
                       ))}
                       {saldoCliente?.enMora?.length > 0 && (
                         <div className="mt-1 text-danger fw-semibold">
                           <i className="bi bi-exclamation-octagon me-1"></i>
-                          Cliente bloqueado: tiene {saldoCliente.enMora.length === 1 ? "un comprobante vencido" : `${saldoCliente.enMora.length} comprobantes vencidos`} hace
-                          más de 7 días ({saldoCliente.enMora.map((p) => `${p.numero}: ${p.diasAtraso} días`).join(", ")}). Para venderle en
-                          cuenta corriente hace falta la autorización del superadmin.
+                          {CREDITO_BLOQUEA ? "Cliente bloqueado" : "Atención"}: tiene {saldoCliente.enMora.length === 1 ? "un comprobante vencido" : `${saldoCliente.enMora.length} comprobantes vencidos`} hace
+                          más de 7 días ({saldoCliente.enMora.map((p) => `${p.numero}: ${p.diasAtraso} días`).join(", ")}).
+                          {CREDITO_BLOQUEA && " Para venderle en cuenta corriente hace falta la autorización del superadmin."}
                         </div>
                       )}
                       {!clienteId && " Elegí el cliente del padrón."}
@@ -1470,7 +1497,10 @@ const ForratucPresupuestosPage = () => {
                               )}
                             </td>
                             <td className="text-nowrap">{formatearFechaLocal(p.fecha)}</td>
-                            <td>{p.clienteNombre}</td>
+                            <td>
+                              {p.clienteNombre}
+                              {p.clienteTitular && <div className="small text-muted">cliente {p.clienteTitular}</div>}
+                            </td>
                             <td className="small" style={{ maxWidth: 380 }}>
                               {p.deposito && (
                                 <span className="badge bg-light text-dark border me-1">

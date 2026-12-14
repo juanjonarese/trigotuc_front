@@ -113,6 +113,36 @@ const MenuAvicola = ({ ctx, grupo }) => {
         </a>
       )}
 
+      {/* Cobranza (2026-12-14, pedido del usuario): los cobros de la avícola
+          (RCA-) por fecha, usuario y rubro. Se tilda en Accesos. */}
+      {tienePermiso("avicola.cobranza") && (
+        <a
+          href="#"
+          className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
+            isActive("/avicola/cobranza") ? "text-white" : "text-white-50"
+          }`}
+          onClick={(e) => { e.preventDefault(); navigate("/avicola/cobranza"); }}
+        >
+          <i className="bi bi-cash-coin fs-5"></i>
+          <span>Cobranza</span>
+        </a>
+      )}
+
+      {/* Proveedores (2026-12-14, en desarrollo: solo superadmin): cuenta corriente,
+          carga de comprobantes y pago a proveedores. */}
+      {tienePermiso("avicola.proveedores") && (
+        <a
+          href="#"
+          className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
+            isActive("/avicola/proveedores") ? "text-white" : "text-white-50"
+          }`}
+          onClick={(e) => { e.preventDefault(); navigate("/avicola/proveedores"); }}
+        >
+          <i className="bi bi-shop fs-5"></i>
+          <span>Proveedores</span>
+        </a>
+      )}
+
       {/* Envío de alimento — Trigotuc despacha a las granjas. Solo despacha
           administración. Desde el 2026-09-30 es un botón suelto: la recepción
           y los silos viven en Reproductoras (Silos), donde se recibe y se pesa. */}

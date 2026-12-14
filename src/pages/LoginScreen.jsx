@@ -124,7 +124,7 @@ const LoginScreen = () => {
                 )}
 
                 {/* Formulario */}
-                <form onSubmit={handleSubmit}>
+                <form onSubmit={handleSubmit} data-minusculas>
                   <div className="mb-3">
                     <label
                       htmlFor="emailUsuario"

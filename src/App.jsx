@@ -5,6 +5,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import LoginScreen from "./pages/LoginScreen";
 const DashboardPage = lazyConRecarga(() => import("./pages/DashboarPage"));
 const ClientesPage = lazyConRecarga(() => import("./pages/ClientesPage"));
+const ProveedoresPage = lazyConRecarga(() => import("./pages/ProveedoresPage"));
+const ProveedoresEmpresaPage = lazyConRecarga(() => import("./pages/ProveedoresEmpresaPage"));
 const PersonalPage = lazyConRecarga(() => import("./pages/PersonalPage"));
 const GranjaDashboardPage = lazyConRecarga(() => import("./pages/GranjaDashboardPage"));
 const LoteCreatePage = lazyConRecarga(() => import("./pages/LoteCreatePage"));
@@ -99,7 +101,7 @@ function App() {
         {/* Cuentas corrientes (12/12): una sola pantalla, la unificada, desde el menú de cada empresa. */}
         <Route path="/forratuc/cuentas-corrientes" element={<ProtectedRoute><CuentasCorrientesGrupoPage /></ProtectedRoute>} />
         {/* "Pagos" pasó a llamarse Cobranza el 2026-12-04; la ruta vieja redirige. */}
-        <Route path="/forratuc/cobranza" element={<ProtectedRoute><ForratucPagosPage /></ProtectedRoute>} />
+        <Route path="/forratuc/cobranza" element={<ProtectedRoute><ForratucPagosPage key="forratuc" /></ProtectedRoute>} />
         <Route path="/forratuc/pagos" element={<Navigate to="/forratuc/cobranza" replace />} />
         {/* Clientes en mora y análisis de clientes (2026-12-04, en desarrollo: solo superadmin). */}
         <Route path="/forratuc/mora" element={<ProtectedRoute><ForratucMoraPage /></ProtectedRoute>} />
@@ -122,10 +124,19 @@ function App() {
         {/* Productos de la avícola (2026-11-04): los administra ella; los vende Forratuc. */}
         <Route path="/avicola/productos" element={<ProtectedRoute><AvicolaProductosPage /></ProtectedRoute>} />
         <Route path="/avicola/cuentas-corrientes" element={<ProtectedRoute><CuentasCorrientesGrupoPage /></ProtectedRoute>} />
+        {/* Cobranza de la avícola (2026-12-14): la misma pantalla que la de Forratuc. */}
+        <Route path="/avicola/cobranza" element={<ProtectedRoute><ForratucPagosPage key="avicola" empresa="avicola" /></ProtectedRoute>} />
+        {/* Proveedores de cada empresa (2026-12-14, en desarrollo: solo superadmin):
+            cuenta corriente, carga de comprobantes y pago a proveedores. */}
+        <Route path="/avicola/proveedores" element={<ProtectedRoute><ProveedoresEmpresaPage key="avicola" empresa="avicola" /></ProtectedRoute>} />
+        <Route path="/forratuc/proveedores" element={<ProtectedRoute><ProveedoresEmpresaPage key="forratuc" empresa="forratuc" /></ProtectedRoute>} />
+        <Route path="/avicola/pago-proveedores" element={<Navigate to="/avicola/proveedores?solapa=pagos" replace />} />
+        <Route path="/forratuc/pago-proveedores" element={<Navigate to="/forratuc/proveedores?solapa=pagos" replace />} />
         <Route path="/avicola/listas-precios" element={<ProtectedRoute><AvicolaListasPreciosPage /></ProtectedRoute>} />
         {/* Proyección vive en la raíz del menú (cruza Reproductores y Granja). */}
         <Route path="/proyeccion" element={<ProtectedRoute><ProyeccionPage /></ProtectedRoute>} />
         <Route path="/clientes" element={<ProtectedRoute><ClientesPage /></ProtectedRoute>} />
+        <Route path="/proveedores" element={<ProtectedRoute><ProveedoresPage /></ProtectedRoute>} />
         <Route path="/personal" element={<ProtectedRoute><PersonalPage /></ProtectedRoute>} />
         <Route path="/camiones" element={<ProtectedRoute><CamionesPage /></ProtectedRoute>} />
         <Route path="/cuentas-corrientes" element={<Navigate to="/forratuc/cuentas-corrientes" replace />} />

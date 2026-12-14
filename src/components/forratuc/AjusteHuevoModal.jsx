@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { ajustarHuevosForratuc, listarAjustesHuevoForratuc, anularAjusteHuevoForratuc } from "../../services/api";
 import { formatearFechaLocal } from "../../utils/dateUtils";
+import { avisarPedidoAjuste } from "../../utils/pedidoAjuste";
 
 /**
  * Ajuste del huevo al conteo (2026-12-09, pendiente del 07/12: "que Lourdes pueda
@@ -35,6 +36,7 @@ const AjusteHuevoModal = ({ huevos = [], onClose, onGuardado }) => {
         conteo: Object.fromEntries(filas.filter((f) => f.cargado).map((f) => [f.producto, Number(contados[f.producto])])),
         observaciones,
       });
+      if (await avisarPedidoAjuste(s)) { onGuardado(); return; } // 14/12: pedido al superadmin
       await Swal.fire({ icon: "success", title: `Ajuste ${s.numeroSalida} registrado`, text: `Salieron ${fmt(s.huevosTotales)} huevos.` });
       onGuardado();
     } catch (err) {

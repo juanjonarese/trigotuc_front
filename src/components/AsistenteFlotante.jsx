@@ -278,6 +278,7 @@ const AsistenteFlotante = () => {
           <div className="border-top p-2">
             <div className="input-group">
               <textarea
+                data-minusculas
                 ref={inputRef}
                 className="form-control form-control-sm"
                 rows={2}

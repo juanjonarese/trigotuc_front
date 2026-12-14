@@ -3,18 +3,28 @@ import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import Layout from "../../components/Layout";
 import RegistrarPagoModal from "../../components/forratuc/RegistrarPagoModal";
+import PagoTerceroModal from "../../components/proveedores/PagoTerceroModal";
+import { conMediosTercero } from "../../utils/pagoTercero";
+import { tienePermiso } from "../../utils/permisos";
 import AutorizacionesForratuc from "../../components/forratuc/AutorizacionesForratuc";
 import { exportarTablaExcel } from "../../utils/exportarExcel";
 import { obtenerFechaHoy, formatearFechaLocal } from "../../utils/dateUtils";
 import { escapeHtml } from "../../utils/escapeHtml";
 import { clienteDeEmpresa } from "../../utils/empresas";
 import { imprimirReciboForratuc } from "../../utils/forratuc/imprimirForratuc";
+import { imprimirReciboAvicola } from "../../utils/imprimirCtaCteAvicola";
 import {
   obtenerClientes,
   obtenerConstantesPresupuesto,
   obtenerCobrosForratuc,
   obtenerRubrosCobranzaForratuc,
   anularCobroForratuc,
+  obtenerConstantesCtaCteAvicola,
+  obtenerCobrosAvicola,
+  obtenerRubrosCobranzaAvicola,
+  anularCobroAvicola,
+  obtenerCuentaClienteAvicola,
+  registrarCobroAvicola,
 } from "../../services/api";
 
 /**
@@ -27,14 +37,51 @@ import {
  * el usuario que cobró y por RUBRO: el rubro sale de lo que cancela cada cobro
  * (cada importe imputado, repartido entre los rubros del presupuesto); lo no
  * imputado es "A cuenta". La ruta es /forratuc/cobranza (la vieja redirige).
+ *
+ * Desde el 2026-12-14 (pedido del usuario) la AVÍCOLA tiene la suya con esta
+ * misma pantalla (`empresa="avicola"`, /avicola/cobranza): cobros RCA-, rubros
+ * Pollo faenado / Pollitos / Huevos. Lo que cambia por empresa está en EMPRESA.
  */
+
+// Lo de cada empresa: de dónde lee y escribe, cómo imprime y qué clientes cobra.
+// `modal` vacío = el RegistrarPagoModal como siempre (Forratuc).
+const EMPRESA = {
+  forratuc: {
+    inicio: "/forratuc",
+    excel: "cobranza_forratuc",
+    constantes: obtenerConstantesPresupuesto,
+    cobros: obtenerCobrosForratuc,
+    rubros: obtenerRubrosCobranzaForratuc,
+    anular: anularCobroForratuc,
+    imprimir: imprimirReciboForratuc,
+    clientes: (c) => clienteDeEmpresa(c, "forratuc"),
+    autorizaciones: true,
+    modal: {},
+  },
+  avicola: {
+    inicio: "/avicola/cuentas-corrientes",
+    excel: "cobranza_avicola",
+    constantes: obtenerConstantesCtaCteAvicola,
+    cobros: obtenerCobrosAvicola,
+    rubros: obtenerRubrosCobranzaAvicola,
+    anular: anularCobroAvicola,
+    imprimir: imprimirReciboAvicola,
+    clientes: (c) => clienteDeEmpresa(c, "avicola") && !c.sinCuentaCorriente,
+    autorizaciones: false,
+    modal: {
+      obtenerCuenta: obtenerCuentaClienteAvicola, registrar: registrarCobroAvicola, imprimir: imprimirReciboAvicola,
+      campoImputacion: "comprobante", etiquetaComprobante: "Remito",
+    },
+  },
+};
 
 const pesos = (n) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(Number(n || 0));
 
 const primeroDelMes = () => `${obtenerFechaHoy().slice(0, 8)}01`;
 
-const ForratucPagosPage = () => {
+const ForratucPagosPage = ({ empresa = "forratuc" }) => {
+  const E = EMPRESA[empresa];
   const navigate = useNavigate();
   const [cobros, setCobros] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -51,12 +98,16 @@ const ForratucPagosPage = () => {
 
   // Los del cobro (2026-11-06: + transferencia, cheque y e-cheq); también nombran los de los presupuestos.
   const mediosPago = constantes?.mediosCobro || constantes?.mediosPago || [];
-  const etiquetaMedio = (k) => mediosPago.find((m) => m.key === k)?.etiqueta || k;
+  const nombresMedios = conMediosTercero(mediosPago);
+  const etiquetaMedio = (k) => nombresMedios.find((m) => m.key === k)?.etiqueta || k;
+  // El cliente le pagó directo a un proveedor (14/12): hace falta poder pagar a proveedores.
+  const [terceros, setTerceros] = useState(false);
+  const puedeTerceros = tienePermiso("forratuc.proveedores") || tienePermiso("avicola.proveedores");
 
   const cargar = async () => {
     setLoading(true);
     try {
-      setCobros(await obtenerCobrosForratuc(desde, hasta, { rubro }));
+      setCobros(await E.cobros(desde, hasta, { rubro }));
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudieron cargar los pagos.", "error");
     } finally {
@@ -67,14 +118,15 @@ const ForratucPagosPage = () => {
   useEffect(() => { cargar(); }, [desde, hasta, rubro]);
 
   useEffect(() => {
-    obtenerConstantesPresupuesto().then(setConstantes).catch(() => {});
-    obtenerRubrosCobranzaForratuc().then(setRubros).catch(() => {});
+    E.constantes().then(setConstantes).catch(() => {});
+    E.rubros().then(setRubros).catch(() => {});
     obtenerClientes()
       .then((cls) =>
-        setClientes((Array.isArray(cls) ? cls : cls?.clientes || []).filter((c) => clienteDeEmpresa(c, "forratuc")).sort((a, b) =>
+        setClientes((Array.isArray(cls) ? cls : cls?.clientes || []).filter(E.clientes).sort((a, b) =>
           String(a.razonSocial || "").localeCompare(String(b.razonSocial || ""))))
       )
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- E es fijo: cada ruta monta su página (key)
   }, []);
 
   const anular = async (rec) => {
@@ -91,7 +143,7 @@ const ForratucPagosPage = () => {
     });
     if (!isConfirmed) return;
     try {
-      await anularCobroForratuc(rec._id, motivo.trim());
+      await E.anular(rec._id, motivo.trim());
       cargar();
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo anular.", "error");
@@ -113,7 +165,7 @@ const ForratucPagosPage = () => {
   const excel = () => exportarTablaExcel({
     filas: visibles,
     nombreHoja: "Cobranza",
-    nombreArchivo: "cobranza_forratuc",
+    nombreArchivo: E.excel,
     columnas: [
       { header: "Fecha", valor: (c) => formatearFechaLocal(c.fecha) },
       { header: "Recibo", valor: (c) => c.numero },
@@ -131,7 +183,7 @@ const ForratucPagosPage = () => {
     <Layout>
       <div className="container-fluid">
         <div className="d-flex flex-wrap align-items-center gap-2 mb-4">
-          <button className="btn btn-outline-secondary btn-sm" onClick={() => navigate("/forratuc")}>
+          <button className="btn btn-outline-secondary btn-sm" onClick={() => navigate(E.inicio)}>
             <i className="bi bi-arrow-left"></i>
           </button>
           <h1 className="h3 mb-0">
@@ -141,12 +193,17 @@ const ForratucPagosPage = () => {
           <button className="btn btn-outline-success btn-sm ms-auto" onClick={excel} disabled={!visibles.length}>
             <i className="bi bi-file-earmark-excel me-1"></i>Excel
           </button>
+          {puedeTerceros && (
+            <button className="btn btn-outline-primary btn-sm" onClick={() => setTerceros(true)} title="El cliente transfirió directo a un proveedor">
+              <i className="bi bi-arrow-left-right me-1"></i>Le pagó a un proveedor
+            </button>
+          )}
           <button className="btn btn-success btn-sm" onClick={() => setRegistrando(true)}>
             <i className="bi bi-plus-lg me-1"></i>Registrar cobro
           </button>
         </div>
 
-        <AutorizacionesForratuc tipo="cobro_fecha_anterior" recargar={recargarAut} />
+        {E.autorizaciones && <AutorizacionesForratuc tipo="cobro_fecha_anterior" recargar={recargarAut} />}
 
         <div className="card border-0 shadow-sm">
           <div className="card-body">
@@ -231,7 +288,7 @@ const ForratucPagosPage = () => {
                           <td className="small">{c.registradoPor?.nombreUsuario || "—"}</td>
                           <td className="text-end text-nowrap">
                             <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir recibo"
-                              onClick={() => imprimirReciboForratuc(c, { medios: mediosPago, cliente: c.cliente })}>
+                              onClick={() => E.imprimir(c, { medios: nombresMedios, cliente: c.cliente })}>
                               <i className="bi bi-printer"></i>
                             </button>
                             {!anulado && (
@@ -250,8 +307,12 @@ const ForratucPagosPage = () => {
           </div>
         </div>
 
+        {terceros && (
+          <PagoTerceroModal empresaCliente={empresa} onClose={() => setTerceros(false)}
+            onGuardado={() => { setTerceros(false); cargar(); }} />
+        )}
         {registrando && (
-          <RegistrarPagoModal clientes={clientes} mediosPago={mediosPago}
+          <RegistrarPagoModal clientes={clientes} mediosPago={mediosPago} {...E.modal}
             onClose={() => setRegistrando(false)}
             onRegistrado={() => { setRegistrando(false); cargar(); setRecargarAut((n) => n + 1); }} />
         )}

@@ -17,6 +17,7 @@ import {
 import RecepcionAlimentoModal from "../components/RecepcionAlimentoModal";
 import { formatearFechaLocal, obtenerFechaHoy, ajustarFechaParaGuardar } from "../utils/dateUtils";
 import Swal from "sweetalert2";
+import { avisarPedidoAjuste, esSuperadmin } from "../utils/pedidoAjuste";
 
 const fmt = (n) =>
   n != null ? new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(n) : "—";
@@ -522,10 +523,14 @@ const AlimentoSilosPage = ({ destinos = ["reproductoras"] }) => {
                             <td className="text-end text-nowrap">
                               {ultimosAjustes.has(a._id) ? (
                                 <>
-                                  <button className="btn btn-sm btn-link p-0 me-2" title="Corregir el ajuste"
-                                    onClick={() => setAjustando({ ajuste: a })}>
-                                    <i className="bi bi-pencil"></i>
-                                  </button>
+                                  {/* 14/12: corregir un ajuste cambia el stock: solo el superadmin
+                                      (los demás piden un ajuste nuevo, que pasa por autorización). */}
+                                  {esSuperadmin() && (
+                                    <button className="btn btn-sm btn-link p-0 me-2" title="Corregir el ajuste"
+                                      onClick={() => setAjustando({ ajuste: a })}>
+                                      <i className="bi bi-pencil"></i>
+                                    </button>
+                                  )}
                                   <button className="btn btn-sm btn-link text-danger p-0" title="Borrar el ajuste"
                                     onClick={() => borrarAjuste(a)}>
                                     <i className="bi bi-trash"></i>
@@ -630,7 +635,7 @@ const AjusteModal = ({ inicial, silos, destino, tipos, stock, onClose, onHecho }
           fecha: ajustarFechaParaGuardar(fecha),
         });
       } else {
-        await ajustarSilo({
+        const r = await ajustarSilo({
           destino,
           silo: Number(silo),
           tipo,
@@ -638,6 +643,8 @@ const AjusteModal = ({ inicial, silos, destino, tipos, stock, onClose, onHecho }
           motivo: motivo.trim(),
           fecha: ajustarFechaParaGuardar(fecha),
         });
+        // 14/12: si no es el superadmin, quedó como pedido de autorización.
+        if (await avisarPedidoAjuste(r)) { await onHecho(); return; }
       }
       await onHecho();
       Swal.fire({

@@ -3,6 +3,10 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
 import { recargarPorDeploy } from "./utils/recargaPorDeploy";
+import { instalarMayusculas } from "./utils/mayusculas";
+
+// Todo lo que se escribe, en MAYÚSCULAS (14/12): ver utils/mayusculas.js.
+instalarMayusculas();
 
 // Vite avisa cuando no puede bajar un archivo de la app (pasa con una pestaña
 // abierta desde antes de un deploy): se recarga una vez y trae la versión nueva.

@@ -28,6 +28,7 @@ import {
   listarOrdenesCargaAlimento,
 } from "../../services/api";
 import { imprimirPlanillaDosificacion } from "../../utils/forratuc/imprimirForratuc";
+import { avisarPedidoAjuste } from "../../utils/pedidoAjuste";
 
 /**
  * Planta de alimento de Forratuc (2026-11-04, pedido del usuario).
@@ -183,9 +184,11 @@ const ForratucPlantaPage = () => {
   const hacer = async (fn, exito) => {
     setSaving(true);
     try {
-      await fn();
+      const r = await fn();
       setModal(null);
       await cargar();
+      // 14/12: un ajuste de insumos de quien no es superadmin queda como pedido de autorización.
+      if (await avisarPedidoAjuste(r)) return;
       if (exito) Swal.fire({ icon: "success", title: exito, timer: 1400, showConfirmButton: false });
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo guardar.", "error");

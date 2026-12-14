@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import "../css/DashboardPage.css";
 import usePushNotification from "../hooks/usePushNotification";
 import AsistenteFlotante from "./AsistenteFlotante";
+import PopupAjustesStock from "./PopupAjustesStock";
 import BannerPrueba from "./BannerPrueba";
 import { empresaActual as calcularEmpresaActual, obtenerEmpresasUsuario, colorEmpresa, nombreEmpresa } from "../utils/empresas";
 import { entradaEmpresa, refrescarPermisos, tienePermiso, EVENTO_PERMISOS } from "../utils/permisos";
@@ -26,6 +27,7 @@ const MENUS = {
 const seccionDeRuta = (path) => {
   if (
     path.startsWith("/clientes") ||
+    path.startsWith("/proveedores") ||
     path.startsWith("/personal") ||
     path.startsWith("/camiones")
   ) {
@@ -223,6 +225,22 @@ const Layout = ({ children }) => {
                         <span>Clientes</span>
                       </a>
                       )}
+                      {/* Proveedores (2026-12-14, en desarrollo: solo superadmin) */}
+                      {tienePermiso("altas.proveedores") && (
+                      <a
+                        href="#"
+                        className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${
+                          isActive("/proveedores") ? "text-white" : "text-white-50"
+                        }`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigate("/proveedores");
+                        }}
+                      >
+                        <i className="bi bi-shop"></i>
+                        <span>Proveedores</span>
+                      </a>
+                      )}
                       {/* Usuarios es el ÚNICO ítem que el `admin` no ve: quién entra
                           al sistema y con qué rol lo decide solo el superadmin. El
                           backend lo corta igual (esSuperAdmin en /usuarios). */}
@@ -373,6 +391,8 @@ const Layout = ({ children }) => {
           lo ven todos los roles: guía de uso para todos, datos solo el superadmin
           (el corte lo hace el back). */}
       {rolUsuario && <AsistenteFlotante />}
+      {/* Pedidos de ajuste de stock (14/12): el popup del superadmin, en cualquier pantalla. */}
+      {rolUsuario === "superadmin" && <PopupAjustesStock />}
     </div>
   );
 };

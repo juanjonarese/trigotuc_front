@@ -22,6 +22,8 @@ const ITEMS = [
   { ruta: "/forratuc/cuentas-corrientes", icono: "bi-journal-text", texto: "Cuentas corrientes", permiso: "forratuc.cuentas-corrientes" },
   // "Pagos" pasó a llamarse Cobranza el 2026-12-04 (observación del cliente).
   { ruta: "/forratuc/cobranza", icono: "bi-cash-coin", texto: "Cobranza", permiso: "forratuc.pagos" },
+  // Proveedores (2026-12-14, en desarrollo: solo superadmin): cuenta corriente, comprobantes y pagos.
+  { ruta: "/forratuc/proveedores", icono: "bi-shop", texto: "Proveedores", permiso: "forratuc.proveedores" },
   // Clientes en mora y análisis de clientes (2026-12-04, en desarrollo: solo superadmin).
   { ruta: "/forratuc/mora", icono: "bi-exclamation-octagon", texto: "Clientes en mora", permiso: "forratuc.mora" },
   { ruta: "/forratuc/clientes", icono: "bi-people", texto: "Análisis de clientes", permiso: "forratuc.analisis-clientes" },

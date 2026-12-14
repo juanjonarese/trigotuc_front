@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { emitirCamionPollitos } from "../services/api";
-import { imprimirOrdenesCargaPollitos } from "../utils/imprimirOrdenCargaPollitos";
+import { imprimirOrdenesCargaPollitos, imprimirOrdenCamionPollitos } from "../utils/imprimirOrdenCargaPollitos";
 import { normalizarWhatsapp } from "../utils/whatsappUtils";
 import { formatearFechaLocal } from "../utils/dateUtils";
 
@@ -136,8 +136,12 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                     ))}
                   </ul>
                   <div className="d-grid gap-2">
+                    <button className="btn btn-primary"
+                      onClick={() => imprimirOrdenCamionPollitos({ ...hecho.viaje, fechaNacimiento: hecho.viaje.fechaNacimiento || fila.fechaNacimiento }, hecho.total)}>
+                      <i className="bi bi-truck me-1"></i>Imprimir la orden del camión (solo el total, para la incubadora)
+                    </button>
                     <button className="btn btn-outline-secondary" onClick={() => imprimirOrdenesCargaPollitos(hecho.ordenes)}>
-                      <i className="bi bi-printer me-1"></i>Imprimir las órdenes (una hoja por cliente)
+                      <i className="bi bi-printer me-1"></i>Imprimir las órdenes de los clientes (una hoja por cliente)
                     </button>
                     <button className="btn text-white" style={{ background: "#25D366" }} onClick={() => whatsapp(hecho.viaje.telefonoChofer)}>
                       <i className="bi bi-whatsapp me-1"></i>WhatsApp al camionero

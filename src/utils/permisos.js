@@ -66,6 +66,9 @@ const RUTAS_PERMISO = [
   { ruta: "/frigorifico/salida-mostrador", claves: ["avicola.salida-mostrador"] },
   { ruta: "/avicola/productos", claves: ["avicola.productos"] },
   { ruta: "/avicola/cuentas-corrientes", claves: ["avicola.cuentas-corrientes"] },
+  { ruta: "/avicola/cobranza", claves: ["avicola.cobranza"] },
+  { ruta: "/avicola/proveedores", claves: ["avicola.proveedores"] },
+  { ruta: "/forratuc/proveedores", claves: ["forratuc.proveedores"] },
   { ruta: "/avicola/listas-precios", claves: ["avicola.listas-precios"] },
   { ruta: "/alimento/envios", claves: ["alimento.envios"] },
   { ruta: "/alimento/silos", claves: ["alimento.silos"] },
@@ -120,6 +123,7 @@ const RUTAS_PERMISO = [
   { ruta: "/forratuc/caja", claves: ["forratuc.caja"] },
   { ruta: "/forratuc", claves: ["forratuc.inicio"], exacta: true },
   { ruta: "/clientes", claves: ["altas.clientes"] },
+  { ruta: "/proveedores", claves: ["altas.proveedores"] },
   { ruta: "/camiones", claves: ["altas.camiones"] },
   { ruta: "/personal", claves: ["superadmin"] },
 ];

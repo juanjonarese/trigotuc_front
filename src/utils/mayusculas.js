@@ -1,0 +1,43 @@
+/**
+ * TODO EN MAYÚSCULAS (2026-12-14, pedido del usuario: "que se escriba siempre en
+ * mayúsculas porque si no hay un entrevero"). Un solo listener para toda la app:
+ * en la fase de captura del `input` (antes que el onChange de React, que lee
+ * `target.value`) pasa a mayúsculas lo que se tipea en cualquier campo de texto o
+ * textarea, manteniendo el cursor donde estaba.
+ *
+ * Quedan afuera:
+ *  - los que no son de texto (número, fecha, mail, contraseña, url…);
+ *  - por nombre/id: mail, usuario de login, contraseña, clave, url/web/link, CBU y alias;
+ *  - todo lo que esté dentro de un elemento con `data-minusculas` (el login, el
+ *    chat del asistente). Un campo nuevo que tenga que respetar minúsculas: ponerle
+ *    `data-minusculas`.
+ */
+const TIPOS_TEXTO = new Set(["text", "search", ""]);
+const NOMBRES_FUERA = /(e-?mail|correo|usuario|contrase|password|clave|url|web|link|cbu|alias)/i;
+
+const vaEnMayusculas = (el) => {
+  if (!el || el.readOnly || el.disabled) return false;
+  if (el.tagName === "TEXTAREA") {
+    // sigue
+  } else if (el.tagName === "INPUT") {
+    if (!TIPOS_TEXTO.has((el.getAttribute("type") || "").toLowerCase())) return false;
+  } else return false;
+  if (NOMBRES_FUERA.test(`${el.name || ""} ${el.id || ""} ${el.getAttribute("autocomplete") || ""}`)) return false;
+  if (el.closest("[data-minusculas]")) return false;
+  return true;
+};
+
+export const instalarMayusculas = () => {
+  if (typeof document === "undefined" || window.__mayusculas) return;
+  window.__mayusculas = true;
+  document.addEventListener("input", (e) => {
+    const el = e.target;
+    if (e.isComposing || !vaEnMayusculas(el)) return;
+    const v = el.value;
+    const M = v.toLocaleUpperCase("es-AR");
+    if (M === v) return;
+    const { selectionStart: a, selectionEnd: b } = el;
+    el.value = M;
+    try { if (a != null) el.setSelectionRange(a, b); } catch { /* algunos tipos no lo permiten */ }
+  }, true);
+};

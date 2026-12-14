@@ -15,7 +15,7 @@ import { formatearFechaLocal, ajustarFechaParaGuardar, obtenerFechaHoy } from ".
 import { formatearNumero } from "../utils/reproductoresUtils";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
-import { imprimirOrdenCargaPollitos } from "../utils/imprimirOrdenCargaPollitos";
+import { imprimirOrdenCargaPollitos, imprimirOrdenCamionPollitos } from "../utils/imprimirOrdenCargaPollitos";
 
 const ITEMS_POR_PAGINA = 15;
 
@@ -72,6 +72,23 @@ const OrdenCargaPollitosPage = () => {
     setCantidad("");
     setObservaciones("");
   };
+
+  // Los camiones (14/12): las órdenes de un mismo viaje (VP-) juntas, con el TOTAL
+  // de la carga, para que la incubadora no sume los clientes. Sin las anuladas.
+  const camiones = useMemo(() => {
+    const m = new Map();
+    for (const o of ordenes) {
+      if (!o.viaje?.numero || o.estado === "anulada") continue;
+      const c = m.get(o.viaje.numero) || { viaje: { ...o.viaje, fechaEmision: o.fechaEmision }, total: 0, entregados: 0, ordenes: 0, pendientes: 0 };
+      c.total += o.cantidad;
+      c.entregados += o.cantidadReal ?? 0;
+      c.ordenes += 1;
+      if (o.estado === "pendiente") c.pendientes += 1;
+      m.set(o.viaje.numero, c);
+    }
+    return [...m.values()].sort((a, b) => b.viaje.numero.localeCompare(a.viaje.numero));
+  }, [ordenes]);
+  const [verTodosCamiones, setVerTodosCamiones] = useState(false);
 
   const pedidos = Number(cantidad) || 0;
   // Al editar, lo que esa orden ya tiene comprometido vuelve a estar disponible
@@ -392,6 +409,58 @@ const OrdenCargaPollitosPage = () => {
               </div>
             </div>
 
+            {/* Camiones: la orden por el total de la carga (14/12) */}
+            {camiones.length > 0 && (
+              <div className="card shadow-sm mb-4 border-primary">
+                <div className="card-header bg-primary bg-opacity-10 d-flex justify-content-between align-items-center">
+                  <span className="fw-bold text-primary"><i className="bi bi-truck me-2"></i>Camiones — total de la carga</span>
+                  <span className="small text-muted">El camionero lleva el total; cada cliente, su orden.</span>
+                </div>
+                <div className="table-responsive">
+                  <table className="table table-sm align-middle mb-0">
+                    <thead className="table-light">
+                      <tr>
+                        <th>Camión</th>
+                        <th>Emisión</th>
+                        <th>Nacimiento</th>
+                        <th>Patente · Chofer</th>
+                        <th className="text-center">Órdenes</th>
+                        <th className="text-end">Total a cargar</th>
+                        <th className="text-end">Entregados</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(verTodosCamiones ? camiones : camiones.slice(0, 5)).map((c) => (
+                        <tr key={c.viaje.numero}>
+                          <td className="fw-bold">{c.viaje.numero}</td>
+                          <td>{formatearFechaLocal(c.viaje.fechaEmision)}</td>
+                          <td>{c.viaje.fechaNacimiento ? formatearFechaLocal(c.viaje.fechaNacimiento) : "-"}</td>
+                          <td className="small">{[c.viaje.patente, c.viaje.chofer].filter(Boolean).join(" · ") || "-"}</td>
+                          <td className="text-center">{c.ordenes}{c.pendientes ? <span className="text-muted small"> ({c.pendientes} pend.)</span> : ""}</td>
+                          <td className="text-end fw-bold fs-6">{formatearNumero(c.total)}</td>
+                          <td className="text-end">{c.entregados ? formatearNumero(c.entregados) : "-"}</td>
+                          <td className="text-end">
+                            <button className="btn btn-sm btn-outline-primary" title="Imprimir la orden del camión (solo el total)"
+                              onClick={() => imprimirOrdenCamionPollitos(c.viaje, c.total)}>
+                              <i className="bi bi-printer"></i>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {camiones.length > 5 && (
+                  <div className="card-footer text-center py-1">
+                    <button className="btn btn-link btn-sm" onClick={() => setVerTodosCamiones((v) => !v)}>
+                      {verTodosCamiones ? "Ver menos" : `Ver los ${camiones.length}`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Listado */}
             <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
               <h5 className="fw-bold text-secondary mb-0">Órdenes emitidas</h5>
@@ -441,7 +510,10 @@ const OrdenCargaPollitosPage = () => {
                             key={o._id}
                             className={o.estado === "anulada" ? "table-secondary text-muted" : ""}
                           >
-                            <td className="fw-bold">{o.numero}</td>
+                            <td className="fw-bold">
+                              {o.numero}
+                              {o.viaje?.numero && <div><span className="badge bg-primary bg-opacity-75 fw-normal"><i className="bi bi-truck me-1"></i>{o.viaje.numero}</span></div>}
+                            </td>
                             <td>{formatearFechaLocal(o.fechaEmision)}</td>
                             <td>{nombreCliente(o.cliente)}</td>
                             <td className="text-end">{formatearNumero(o.cantidad)}</td>

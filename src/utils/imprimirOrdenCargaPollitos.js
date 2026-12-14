@@ -172,3 +172,52 @@ export const imprimirOrdenCargaGranja = (envio) =>
       copiaGranja(envio, "ORIGINAL") + copiaGranja(envio, "DUPLICADO")
     )
   );
+
+/**
+ * Orden del CAMIÓN por el total de la carga (2026-12-14, pedido del usuario: "el
+ * camión a veces tiene que buscar pollitos de otro sector; necesita una orden por
+ * el total, el camionero no necesita saber a qué cliente van"). Es la que va a la
+ * incubadora: número de viaje (VP-), día de nacimiento, camión y la cantidad
+ * total. SIN clientes. Las órdenes de cada cliente siguen igual.
+ */
+const copiaCamion = (viaje, total, etiqueta) => {
+  const campo = (label, valor) =>
+    valor ? `<div class="campo"><label>${label}</label><span>${escapeHtml(String(valor))}</span></div>` : "";
+  return `
+  <section class="copia">
+    <div class="cab">
+      <div>
+        <div class="empresa">TRIGOTUC AVÍCOLA</div>
+        <div class="sub">Orden de carga del camión — Pollitos BB</div>
+      </div>
+      <div class="num">
+        <div class="etiqueta">${etiqueta}</div>
+        <div class="n">${escapeHtml(viaje.numero || "")}</div>
+        <div class="sub">Emisión: ${formatearFechaLocal(viaje.fechaEmision || new Date())}</div>
+      </div>
+    </div>
+
+    <h3>Camión</h3>
+    <div class="grilla">
+      ${campo("Patente", viaje.patente)}
+      ${campo("Chofer", viaje.chofer)}
+      ${campo("Celular", viaje.telefonoChofer)}
+      ${viaje.fechaNacimiento ? campo("Nacimiento", formatearFechaLocal(viaje.fechaNacimiento)) : ""}
+    </div>
+
+    <h3>Carga</h3>
+    <table>
+      <tr><td>Pollitos BB a cargar (total)</td><td class="der" style="font-size:22px;font-weight:800;">${fmt(total)}</td></tr>
+    </table>
+
+    <div class="firmas">
+      <div class="firma"><div class="linea"></div><span>Entregó (incubadora)</span></div>
+      <div class="firma"><div class="linea"></div><span>Recibió (chofer)</span></div>
+    </div>
+  </section>`;
+};
+
+export const imprimirOrdenCamionPollitos = (viaje, total) =>
+  imprimirHtml(
+    hojaA4(`Camión ${escapeHtml(viaje.numero || "")}`, copiaCamion(viaje, total, "ORIGINAL") + copiaCamion(viaje, total, "DUPLICADO"))
+  );

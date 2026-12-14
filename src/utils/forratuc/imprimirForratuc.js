@@ -1,4 +1,5 @@
 import { escapeHtml } from "../escapeHtml";
+import { CONDICIONES_IVA } from "../clientes";
 import { formatearFechaLocal } from "../dateUtils";
 import { imprimirHtml } from "../imprimirHtml";
 import { seccionesConteo } from "./conteoStock";
@@ -106,13 +107,19 @@ const encabezado = (titulo, subtitulo, d, emisor = EMISOR) => {
     </header>`;
 };
 
+const etiquetaIva = (k) => CONDICIONES_IVA.find((c) => c.key === k)?.etiqueta || k;
+
 const bloqueCliente = (d) => {
   const extra = [
     d.clienteCuit && `<span><strong>CUIT:</strong> ${escapeHtml(d.clienteCuit)}</span>`,
+    d.clienteCondicionIva && `<span><strong>IVA:</strong> ${escapeHtml(etiquetaIva(d.clienteCondicionIva))}</span>`,
     d.clienteDomicilio && `<span><strong>Domicilio:</strong> ${escapeHtml(d.clienteDomicilio)}</span>`,
     d.clienteTelefono && `<span><strong>Tel.:</strong> ${escapeHtml(d.clienteTelefono)}</span>`,
   ].filter(Boolean).join("");
-  return `<section class="cliente"><div><strong>Cliente:</strong> ${escapeHtml(d.clienteNombre)}</div>${extra ? `<div class="extra">${extra}</div>` : ""}</section>`;
+  // Emitido a otra razón social del cliente (14/12): se aclara de quién es la cuenta.
+  const titular = d.clienteTitular && d.clienteTitular !== d.clienteNombre
+    ? ` <span class="extra">(cliente ${escapeHtml(d.clienteTitular)})</span>` : "";
+  return `<section class="cliente"><div><strong>Cliente:</strong> ${escapeHtml(d.clienteNombre)}${titular}</div>${extra ? `<div class="extra">${extra}</div>` : ""}</section>`;
 };
 
 const ESTILOS = `
@@ -988,3 +995,47 @@ export const imprimirPlanillaDosificacion = (orden, { destinos = [] } = {}) => {
   </div>`;
   imprimirHtml(documento(`Planilla ${orden.numero || ""}`, cuerpo, ESTILOS_PLANILLA));
 };
+
+// ── Orden de pago a un PROVEEDOR (2026-12-14) ───────────────────────────────
+// El mismo papel que el recibo, al revés: la empresa le paga al proveedor. Va por
+// duplicado (una queda en la empresa, otra para el proveedor), con su firma.
+const EMISORES_PAGO = {
+  avicola: { razonSocial: "TRIGOTUC AVÍCOLA", subtitulo: "Pago a proveedores", direccion: "", localidad: "", telefono: "", cuit: "" },
+  forratuc: { ...EMISOR, subtitulo: "Pago a proveedores" },
+};
+const NOMBRE_COMPROBANTE_PROV = { factura: "Factura", nota_debito: "Nota de débito", nota_credito: "Nota de crédito" };
+const copiaOrdenPago = (op, medios, proveedor, rotulo) => `
+  <div class="copia">
+    ${op.estado === "anulado" ? `<div class="sello">ANULADO</div>` : ""}
+    ${encabezado("ORDEN DE PAGO", rotulo, op, EMISORES_PAGO[op.empresa] || EMISOR)}
+    <section class="cliente">
+      <div><strong>Proveedor:</strong> ${escapeHtml(op.proveedorNombre)}</div>
+      <div class="extra">
+        ${proveedor?.cuit ? `<span><strong>CUIT:</strong> ${escapeHtml(proveedor.cuit)}</span>` : ""}
+        ${proveedor?.cbu ? `<span><strong>CBU:</strong> ${escapeHtml(proveedor.cbu)}</span>` : ""}
+        ${proveedor?.alias ? `<span><strong>Alias:</strong> ${escapeHtml(proveedor.alias)}</span>` : ""}
+      </div>
+    </section>
+    <div>Se paga la suma de <strong>${pesos(op.total)}</strong>${(op.imputaciones || []).length ? "" : " a cuenta"}, en:</div>
+    <div class="pago">${tablaPagos(op.pagos || [], medios)}</div>
+    ${(op.imputaciones || []).length ? `
+      <table class="detalle">
+        <thead><tr><th>Cancela</th><th class="num">Importe</th></tr></thead>
+        <tbody>${op.imputaciones.map((i) => `<tr><td>${escapeHtml(i.numero)}</td><td class="num">${pesos(i.importe)}</td></tr>`).join("")}</tbody>
+      </table>` : ""}
+    <div class="total"><span>TOTAL PAGADO</span> <strong>${pesos(op.total)}</strong></div>
+    ${op.observaciones ? `<div class="obs"><strong>Observaciones:</strong> ${escapeHtml(op.observaciones)}</div>` : ""}
+    <footer>
+      <div class="firmas">
+        <div class="firma">Autorizó</div>
+        <div class="firma">Recibí conforme (proveedor)</div>
+      </div>
+    </footer>
+  </div>`;
+
+export const imprimirOrdenPago = (op, { medios = [], proveedor = null } = {}) => {
+  const entra = (op.pagos || []).length + (op.imputaciones || []).length <= 6;
+  imprimirHtml(documento(`Orden de pago ${op.numero || ""}`, duplicado(
+    copiaOrdenPago(op, medios, proveedor, "ORIGINAL"), entra, copiaOrdenPago(op, medios, proveedor, "DUPLICADO"))));
+};
+export { NOMBRE_COMPROBANTE_PROV };

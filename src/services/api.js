@@ -2277,6 +2277,18 @@ export const registrarCobroAvicola = async (data) => {
   return handleResponse(response);
 };
 
+// Cobranza de la avícola (2026-12-14): los cobros RCA- por fecha, usuario y rubro.
+export const obtenerCobrosAvicola = async (desde, hasta, { usuario, rubro } = {}) => {
+  const q = new URLSearchParams({ ...(desde && { desde }), ...(hasta && { hasta }), ...(usuario && { usuario }), ...(rubro && { rubro }) });
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/cobros?${q}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const obtenerRubrosCobranzaAvicola = async () => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/cobros/rubros`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
 export const anularCobroAvicola = async (id, motivo) => {
   const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/cobros/${id}/anular`, {
     method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
@@ -2296,5 +2308,104 @@ export const anularComprobanteAvicola = async (id, motivo) => {
   const response = await fetch(`${API_URL}/cuentas-corrientes-avicola/comprobantes/${id}/anular`, {
     method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
   });
+  return handleResponse(response);
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+// PEDIDOS DE AUTORIZACIÓN DE AJUSTES DE STOCK (2026-12-14)
+// El superadmin ve los pendientes (popup); los demás, los suyos.
+// ════════════════════════════════════════════════════════════════════════════
+export const listarSolicitudesAjuste = async ({ todas = false } = {}) => {
+  const response = await fetch(`${API_URL}/solicitudes-ajuste${todas ? "?todas=1" : ""}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const aprobarSolicitudAjuste = async (id) => {
+  const response = await fetch(`${API_URL}/solicitudes-ajuste/${id}/aprobar`, { method: "POST", headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+export const rechazarSolicitudAjuste = async (id, motivo) => {
+  const response = await fetch(`${API_URL}/solicitudes-ajuste/${id}/rechazar`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify({ motivo }),
+  });
+  return handleResponse(response);
+};
+
+export const cancelarSolicitudAjuste = async (id) => {
+  const response = await fetch(`${API_URL}/solicitudes-ajuste/${id}/cancelar`, { method: "POST", headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
+// ── PROVEEDORES (2026-12-14) ── padrón del grupo + cuenta corriente y pagos por empresa.
+export const obtenerProveedores = async () => {
+  const response = await fetch(`${API_URL}/proveedores`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+export const crearProveedor = async (data) => {
+  const response = await fetch(`${API_URL}/proveedores`, { method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data) });
+  return handleResponse(response);
+};
+export const actualizarProveedor = async (id, data) => {
+  const response = await fetch(`${API_URL}/proveedores/${id}`, { method: "PUT", headers: getAuthHeaders(), body: JSON.stringify(data) });
+  return handleResponse(response);
+};
+export const eliminarProveedor = async (id) => {
+  const response = await fetch(`${API_URL}/proveedores/${id}`, { method: "DELETE", headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+export const obtenerConstantesProveedores = async () => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/constantes`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+export const obtenerSaldosProveedores = async (empresa) => {
+  const q = empresa ? `?empresa=${empresa}` : "";
+  const response = await fetch(`${API_URL}/proveedores/cuenta/saldos${q}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+export const obtenerCuentaProveedor = async (proveedorId, empresa) => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/${proveedorId}?empresa=${empresa}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+// data: { empresa, proveedor, tipo, letra, numero, fecha, vencimiento, total, observaciones }
+export const registrarComprobanteProveedor = async (data) => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/comprobantes`, { method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data) });
+  return handleResponse(response);
+};
+export const anularComprobanteProveedor = async (id, motivo) => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/comprobantes/${id}/anular`, { method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }) });
+  return handleResponse(response);
+};
+export const obtenerPagosProveedores = async (empresa, desde, hasta, { proveedor } = {}) => {
+  const q = new URLSearchParams({ empresa, ...(desde && { desde }), ...(hasta && { hasta }), ...(proveedor && { proveedor }) });
+  const response = await fetch(`${API_URL}/proveedores/cuenta/pagos?${q}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+// data: { empresa, proveedor, fecha, pagos[], imputaciones: [{ comprobante, importe }], observaciones }
+export const registrarPagoProveedor = async (data) => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/pagos`, { method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data) });
+  return handleResponse(response);
+};
+export const anularPagoProveedor = async (id, motivo) => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/pagos/${id}/anular`, { method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify({ motivo }) });
+  return handleResponse(response);
+};
+export const obtenerComprobantesProveedores = async (empresa, desde, hasta, { proveedor, tipo } = {}) => {
+  const q = new URLSearchParams({ empresa, ...(desde && { desde }), ...(hasta && { hasta }), ...(proveedor && { proveedor }), ...(tipo && { tipo }) });
+  const response = await fetch(`${API_URL}/proveedores/cuenta/comprobantes?${q}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+// Cliente que le transfiere directo a proveedores (2026-12-14): cobro + órdenes de pago.
+export const registrarPagoTercero = async (data) => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/terceros`, { method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data) });
+  return handleResponse(response);
+};
+export const obtenerSaldosEntreEmpresas = async () => {
+  const response = await fetch(`${API_URL}/proveedores/cuenta/terceros/entre-empresas`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+// Advertencias de crédito de todo el listado (2026-12-14): { [clienteId]: [{ empresa, texto }] }.
+export const obtenerAdvertenciasCuentasGrupo = async () => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes/advertencias`, { headers: getAuthHeaders() });
   return handleResponse(response);
 };

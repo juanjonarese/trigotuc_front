@@ -8,12 +8,17 @@ import { formatearFechaLocal } from "../utils/dateUtils";
 import { escapeHtml } from "../utils/escapeHtml";
 import { exportarTablaExcel } from "../utils/exportarExcel";
 import { nombreEmpresa, colorEmpresa, clienteDeEmpresa } from "../utils/empresas";
+import { conMediosTercero } from "../utils/pagoTercero";
+
+// Advertencias de crédito (14/12): las de la empresa filtrada (o todas) + la de entre las dos.
+const advertenciasDe = (lista, empresa) => (lista || []).filter((a) => !empresa || !a.empresa || a.empresa === empresa);
 import { imprimirPresupuestoForratuc, imprimirReciboForratuc } from "../utils/forratuc/imprimirForratuc";
 import { imprimirResumenCuenta, movimientosDelPeriodo } from "../utils/forratuc/imprimirCuentaForratuc";
 import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
 import {
   obtenerClientes,
   obtenerCuentasCorrientesGrupo,
+  obtenerAdvertenciasCuentasGrupo,
   obtenerCuentaClienteGrupo,
   obtenerConstantesPresupuesto,
   obtenerConstantesCtaCteAvicola,
@@ -89,7 +94,7 @@ const COBRO = {
   },
 };
 
-const CuentasCorrientesGrupoPage = () => {
+const CuentasClientes = ({ selector = null }) => {
   const navigate = useNavigate();
   const [empresas, setEmpresas] = useState([]);
   const [saldos, setSaldos] = useState([]);
@@ -110,9 +115,15 @@ const CuentasCorrientesGrupoPage = () => {
   // Modal de cobro: null = cerrado; si no, { empresa, cliente } ("" = a elegir).
   const [cobro, setCobro] = useState(null);
 
+  // Advertencias de crédito (14/12): llegan aparte, después del listado, para que este cargue rápido.
+  const [advertencias, setAdvertencias] = useState({});
   const cargarSaldos = () =>
     obtenerCuentasCorrientesGrupo()
-      .then((r) => { setEmpresas(r.empresas); setSaldos(r.saldos); return r.empresas; })
+      .then((r) => {
+        setEmpresas(r.empresas); setSaldos(r.saldos);
+        obtenerAdvertenciasCuentasGrupo().then(setAdvertencias).catch(() => {});
+        return r.empresas;
+      })
       .catch((e) => { Swal.fire("Error", e.message, "error"); return []; })
       .finally(() => setLoading(false));
 
@@ -264,12 +275,12 @@ const CuentasCorrientesGrupoPage = () => {
 
   const imprimirMovimiento = (m) => {
     if (m.empresa === "avicola") {
-      if (m.tipo === "cobro") imprimirReciboAvicola(m.documento, { medios: medios.avicola, cliente: cuenta.cliente });
+      if (m.tipo === "cobro") imprimirReciboAvicola(m.documento, { medios: conMediosTercero(medios.avicola), cliente: cuenta.cliente });
       else imprimirRemitoAvicola(m.documento, { cliente: cuenta.cliente });
     } else if (m.tipo === "presupuesto") {
       imprimirPresupuestoForratuc(m.documento, { medios: medios.forratuc });
     } else {
-      imprimirReciboForratuc(m.documento, { medios: medios.forratuc, cliente: cuenta.cliente });
+      imprimirReciboForratuc(m.documento, { medios: conMediosTercero(medios.forratuc), cliente: cuenta.cliente });
     }
   };
 
@@ -277,11 +288,12 @@ const CuentasCorrientesGrupoPage = () => {
   const puedeImprimir = (m) => (m.empresa === "avicola"
     ? !(m.tipo === "cobro" && m.documento.origen === "saldo_inicial")
     : m.tipo !== "comprobante" && m.documento.origen !== "saldo_inicial");
-  const llevaPrecios = (m) => m.empresa === "avicola" && m.documento.origen === "orden_carga";
+  // Las órdenes de carga del frigorífico (08/12) y las de pollitos (14/12) llevan precios de la lista.
+  const llevaPrecios = (m) => m.empresa === "avicola" && ["orden_carga", "orden_pollitos"].includes(m.documento.origen);
   // Un presupuesto de Forratuc se anula desde Presupuestos; una orden de carga, revirtiendo la carga.
   const puedeAnular = (m) => !llevaPrecios(m) && !(m.empresa === "forratuc" && m.tipo === "presupuesto");
 
-  const nombreMedio = (m, p) => medios[m.empresa]?.find((x) => x.key === p.medio)?.etiqueta || p.medio;
+  const nombreMedio = (m, p) => conMediosTercero(medios[m.empresa]).find((x) => x.key === p.medio)?.etiqueta || p.medio;
 
   // Detalle del renglón, como en la pantalla de su empresa (texto para el papel y el Excel).
   const detalleTexto = (m) => {
@@ -387,6 +399,7 @@ const CuentasCorrientesGrupoPage = () => {
   return (
     <Layout>
       <div className="container-fluid">
+        {selector}
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
           <button className="btn btn-outline-secondary btn-sm"
             onClick={() => (clienteSel ? cerrarCliente() : navigate(-1))}>
@@ -474,6 +487,10 @@ const CuentasCorrientesGrupoPage = () => {
                           <tr key={s.cliente} role="button" onClick={() => abrirCliente(s.cliente)}>
                             <td className="fw-semibold">
                               {s.razonSocial}
+                              {advertenciasDe(advertencias[s.cliente], empresa).length > 0 && (
+                                <i className="bi bi-exclamation-triangle-fill text-warning ms-2"
+                                  title={advertenciasDe(advertencias[s.cliente], empresa).map((a) => a.texto).join("\n")}></i>
+                              )}
                               {s.codigo && <span className="text-muted small ms-2">#{s.codigo}</span>}
                               {s.cuit && <span className="text-muted small ms-2">{s.cuit}</span>}
                             </td>
@@ -504,6 +521,17 @@ const CuentasCorrientesGrupoPage = () => {
         ) : cuenta && (
           <div className="card border-0 shadow-sm">
             <div className="card-body">
+              {/* Advertencias de crédito (14/12): por ahora solo avisan, no bloquean. */}
+              {advertenciasDe(cuenta.advertencias, empresa).length > 0 && (
+                <div className="alert alert-warning py-2 small">
+                  <div className="fw-semibold mb-1"><i className="bi bi-exclamation-triangle-fill me-1"></i>Atención con el crédito de este cliente</div>
+                  <ul className="mb-0 ps-3">
+                    {advertenciasDe(cuenta.advertencias, empresa).map((a, i) => (
+                      <li key={i}>{a.empresa ? <strong>{a.empresa === "avicola" ? "Avícola" : "Forratuc"}: </strong> : <strong>Las dos empresas: </strong>}{a.texto}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
                 <div className="small text-muted">
                   {[cuenta.cliente.codigo && `Código ${cuenta.cliente.codigo}`, cuenta.cliente.cuit && `CUIT ${cuenta.cliente.cuit}`,
@@ -513,7 +541,7 @@ const CuentasCorrientesGrupoPage = () => {
                       Forratuc: {forratucCta.tope == null ? "sin tope de cuenta corriente"
                         : <>tope {pesos(forratucCta.tope)} · le quedan {pesos(Math.max(0, forratucCta.disponible))}</>}
                       {" · "}
-                      {forratucCta.plazoPago != null ? `plazo de pago ${forratucCta.plazoPago} días` : "sin plazo de pago (no se controla la mora)"}
+                      {forratucCta.plazoPago != null ? `plazo de pago ${forratucCta.plazoPago} días` : "plazo de pago por defecto"}
                     </div>
                   )}
                 </div>
@@ -719,5 +747,9 @@ const CuentasCorrientesGrupoPage = () => {
     </Layout>
   );
 };
+
+// Desde el 14/12 la cuenta con PROVEEDORES está en la página Proveedores de cada
+// empresa (/avicola/proveedores, /forratuc/proveedores), no acá.
+const CuentasCorrientesGrupoPage = () => <CuentasClientes />;
 
 export default CuentasCorrientesGrupoPage;

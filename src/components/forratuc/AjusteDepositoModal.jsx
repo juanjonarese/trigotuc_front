@@ -5,6 +5,7 @@ import { registrarAjusteDepositoForratuc } from "../../services/api";
 import { grupoDeposito, vaEnDeposito } from "../../utils/forratuc/conteoStock";
 import { escapeHtml } from "../../utils/escapeHtml";
 import { imprimirAjusteDeposito } from "../../utils/forratuc/imprimirForratuc";
+import { avisarPedidoAjuste } from "../../utils/pedidoAjuste";
 
 /**
  * Ajuste por depósito (2026-11-19, pedido del usuario): SACAR mercadería de un
@@ -81,6 +82,8 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onC
         fecha, deposito, motivo, observaciones: observaciones.trim() || undefined, entregadoA: entregadoA.trim() || undefined,
         lineas: usados.map((r) => ({ alimento: r.alimento, bolsas: Number(r.cantidad) })),
       });
+      // 14/12: si no es el superadmin, quedó como pedido de autorización (sin constancia todavía).
+      if (await avisarPedidoAjuste(ajuste)) { onGuardado?.(); return; }
       // La constancia para firmar sale sola, por duplicado (19/11).
       imprimirAjusteDeposito(ajuste);
       Swal.fire({ icon: "success", title: `Ajuste ${ajuste.numero} registrado`, text: "Se imprime la constancia para firmar.", timer: 2000, showConfirmButton: false });

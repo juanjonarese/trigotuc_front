@@ -7,7 +7,8 @@ import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
 import { empresaActual, clienteDeEmpresa, obtenerEmpresasUsuario, colorEmpresa, nombreEmpresa } from "../utils/empresas";
 import { buscarParecidos } from "../utils/clientesParecidos";
-import { TIPOS_CLIENTE, CONDICIONES_IVA, RUBROS_CLIENTE, tipoCliente, cargarLocalidades } from "../utils/clientes";
+import { TIPOS_CLIENTE, CONDICIONES_IVA, RUBROS_CLIENTE, tipoCliente, cargarLocalidades, TOPES_CREDITO, PLAZOS_PAGO, pesosTope } from "../utils/clientes";
+import { tienePermiso } from "../utils/permisos";
 import "../css/Tablas.css";
 
 // Una etiqueta por empresa del grupo a la que le compra el cliente.
@@ -45,6 +46,7 @@ const VACIO = {
   email: "",
   contacto: "",
   autorizados: [],
+  razonesSociales: [], // otras razones sociales para emitir (14/12)
   cuit: "",
   condicionIva: "",
   ingresosBrutos: "",
@@ -57,6 +59,7 @@ const VACIO = {
   // Los de la Avícola (2026-12-08), separados de los de Forratuc.
   topeCuentaCorrienteAvicola: "",
   plazoPagoAvicola: "",
+  topeCuentaCorrienteTotal: "", // entre las dos empresas (14/12)
   responsableComercial: "",
   rubros: [],
   listaPrecioForratuc: "",
@@ -69,6 +72,10 @@ const desdeCliente = (c) => ({
   codigo: c.codigo ?? "",
   provincia: c.provincia || "",
   autorizados: (c.autorizados || []).map((a) => ({ nombre: a.nombre || "", dni: a.dni || "" })),
+  razonesSociales: (c.razonesSociales || []).map((r) => ({
+    _id: r._id, razonSocial: r.razonSocial || "", cuit: r.cuit || "", condicionIva: r.condicionIva || "",
+    direccion: r.direccion || "", localidad: r.localidad || "",
+  })),
   rubros: c.rubros || [],
   listaPrecioForratuc: c.listaPrecioForratuc ? String(c.listaPrecioForratuc) : "",
   listaPrecioAvicola: c.listaPrecioAvicola ? String(c.listaPrecioAvicola) : "",
@@ -187,6 +194,8 @@ const ClientesPage = () => {
   const set = (cambios) => setFormData((f) => ({ ...f, ...cambios }));
   const toggleRubro = (key) =>
     set({ rubros: formData.rubros.includes(key) ? formData.rubros.filter((r) => r !== key) : [...formData.rubros, key] });
+  const setRazon = (i, cambios) =>
+    set({ razonesSociales: formData.razonesSociales.map((r, j) => (j === i ? { ...r, ...cambios } : r)) });
   const setAutorizado = (i, cambios) =>
     set({ autorizados: formData.autorizados.map((a, j) => (j === i ? { ...a, ...cambios } : a)) });
 
@@ -268,6 +277,7 @@ const ClientesPage = () => {
     const datos = {
       ...formData,
       autorizados: formData.autorizados.filter((a) => a.nombre.trim()),
+      razonesSociales: formData.razonesSociales.filter((r) => r.razonSocial.trim()),
       // Un alta sin código toma el siguiente.
       codigo: formData.codigo === "" && !editingCliente ? undefined : formData.codigo,
       // La lista solo si se pudieron leer las listas (si no, no se toca).
@@ -366,6 +376,8 @@ const ClientesPage = () => {
   // Con las dos empresas tildadas, cada límite y plazo dice de cuál es (08/12).
   const ambas = empresasCliente.includes("forratuc") && empresasCliente.includes("avicola");
   const sufijoForratuc = ambas ? " (Forratuc)" : "";
+  // Ampliar el crédito por encima del de por defecto lo autoriza el admin (14/12).
+  const ampliaTexto = tienePermiso("altas.clientes.ampliar-credito") ? "" : " Para ampliarlo, el admin.";
   const sufijoAvicola = ambas ? " (Avícola)" : "";
 
   return (
@@ -702,6 +714,54 @@ const ClientesPage = () => {
                       </div>
                     </Seccion>
 
+                    {/* Otras razones sociales (14/12): el presupuesto pregunta a cuál se emite;
+                        la cuenta corriente sigue siendo la de este cliente. */}
+                    <Seccion titulo="Otras razones sociales para emitir">
+                      <div className="d-flex justify-content-between align-items-center mb-1">
+                        <span className="form-text mt-0">Si a veces pide el comprobante a nombre de otra razón social. La deuda queda en esta cuenta.</span>
+                        <button type="button" className="btn btn-sm btn-link p-0 text-nowrap"
+                          onClick={() => set({ razonesSociales: [...formData.razonesSociales, { razonSocial: "", cuit: "", condicionIva: "", direccion: "", localidad: "" }] })}>
+                          <i className="bi bi-plus-lg me-1"></i>Agregar
+                        </button>
+                      </div>
+                      {formData.razonesSociales.length === 0 && <div className="form-text mt-0">Ninguna: se emite siempre a su nombre.</div>}
+                      {formData.razonesSociales.map((r, i) => (
+                        <div key={r._id || `n${i}`} className="border rounded p-2 mb-2">
+                          <div className="row g-2">
+                            <div className="col-md-7">
+                              <input type="text" className="form-control form-control-sm" placeholder="Razón social"
+                                value={r.razonSocial} onChange={(e) => setRazon(i, { razonSocial: e.target.value })} />
+                            </div>
+                            <div className="col-md-4">
+                              <input type="text" className="form-control form-control-sm" placeholder="CUIT"
+                                value={r.cuit} onChange={(e) => setRazon(i, { cuit: e.target.value })} />
+                            </div>
+                            <div className="col-md-1 text-end">
+                              <button type="button" className="btn btn-sm btn-outline-danger" title="Quitar"
+                                onClick={() => set({ razonesSociales: formData.razonesSociales.filter((_, j) => j !== i) })}>
+                                <i className="bi bi-x-lg"></i>
+                              </button>
+                            </div>
+                            <div className="col-md-4">
+                              <select className="form-select form-select-sm" value={r.condicionIva}
+                                onChange={(e) => setRazon(i, { condicionIva: e.target.value })}>
+                                <option value="">Condición de IVA</option>
+                                {CONDICIONES_IVA.map((c) => <option key={c.key} value={c.key}>{c.etiqueta}</option>)}
+                              </select>
+                            </div>
+                            <div className="col-md-5">
+                              <input type="text" className="form-control form-control-sm" placeholder="Domicilio"
+                                value={r.direccion} onChange={(e) => setRazon(i, { direccion: e.target.value })} />
+                            </div>
+                            <div className="col-md-3">
+                              <input type="text" className="form-control form-control-sm" placeholder="Localidad"
+                                value={r.localidad} onChange={(e) => setRazon(i, { localidad: e.target.value })} />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </Seccion>
+
                     {esCuentaCorriente && (
                       <Seccion titulo="Datos comerciales">
                         <div className="row g-2">
@@ -713,9 +773,9 @@ const ClientesPage = () => {
                               <div className="input-group">
                                 <span className="input-group-text">$</span>
                                 <input type="number" min="0" step="0.01" className="form-control" id="topeCuentaCorriente" name="topeCuentaCorriente"
-                                  value={formData.topeCuentaCorriente} onChange={handleChange} placeholder="Sin límite" />
+                                  value={formData.topeCuentaCorriente} onChange={handleChange} placeholder={pesosTope(TOPES_CREDITO.forratuc).replace("$ ", "")} />
                               </div>
-                              <div className="form-text">Vacío = sin límite; 0 = no se le fía. El presupuesto no deja pasarlo.</div>
+                              <div className="form-text">Vacío = el de por defecto ({pesosTope(TOPES_CREDITO.forratuc)}); 0 = no se le fía.{ampliaTexto}</div>
                             </div>
                           )}
                           {(empresasCliente.includes("forratuc") || !empresasCliente.includes("avicola")) && (
@@ -723,23 +783,15 @@ const ClientesPage = () => {
                               <label htmlFor="plazoPago" className="form-label small mb-1">Plazo de pago{sufijoForratuc}</label>
                               <div className="input-group">
                                 <input type="number" min="0" step="1" className="form-control" id="plazoPago" name="plazoPago"
-                                  value={formData.plazoPago} onChange={handleChange} placeholder="Sin plazo" />
+                                  value={formData.plazoPago} onChange={handleChange} placeholder={String(PLAZOS_PAGO.forratuc)} />
                                 <span className="input-group-text">días</span>
                               </div>
+                              <div className="form-text">Vacío = {PLAZOS_PAGO.forratuc} días.{ampliaTexto.replace("ampliarlo", "alargarlo")}</div>
                             </div>
                           )}
-                          {empresasCliente.includes("avicola") && (
-                            <div className="col-12">
-                              <div className="form-check">
-                                <input className="form-check-input" type="checkbox" id="sinCuentaCorriente" name="sinCuentaCorriente"
-                                  checked={!!formData.sinCuentaCorriente} onChange={handleChange} />
-                                <label className="form-check-label small" htmlFor="sinCuentaCorriente">
-                                  Empresa del grupo (sin cuenta corriente en la Avícola)
-                                </label>
-                              </div>
-                              <div className="form-text">Sus órdenes de carga quedan registradas, pero no entran a la cuenta corriente ni aparece en el listado.</div>
-                            </div>
-                          )}
+                          {/* El tilde "Empresa del grupo (sin cuenta corriente)" se sacó del formulario
+                              el 14/12 (pedido del usuario). La marca queda en los que ya la tienen
+                              (MOLINO FORRAJERRIA, FORRATUC SAS): el formulario la manda tal cual. */}
                           {empresasCliente.includes("avicola") && !formData.sinCuentaCorriente && (
                             <>
                               <div className="col-md-6">
@@ -747,20 +799,32 @@ const ClientesPage = () => {
                                 <div className="input-group">
                                   <span className="input-group-text">$</span>
                                   <input type="number" min="0" step="0.01" className="form-control" id="topeCuentaCorrienteAvicola" name="topeCuentaCorrienteAvicola"
-                                    value={formData.topeCuentaCorrienteAvicola} onChange={handleChange} placeholder="Sin límite" />
+                                    value={formData.topeCuentaCorrienteAvicola} onChange={handleChange} placeholder={pesosTope(TOPES_CREDITO.avicola).replace("$ ", "")} />
                                 </div>
-                                <div className="form-text">Vacío = sin límite. Pasado, la orden de carga del frigorífico pide autorización.</div>
+                                <div className="form-text">Vacío = el de por defecto ({pesosTope(TOPES_CREDITO.avicola)}). Pasado, la orden de carga pide autorización.{ampliaTexto}</div>
                               </div>
                               <div className="col-md-6">
                                 <label htmlFor="plazoPagoAvicola" className="form-label small mb-1">Plazo de pago{sufijoAvicola}</label>
                                 <div className="input-group">
                                   <input type="number" min="0" step="1" className="form-control" id="plazoPagoAvicola" name="plazoPagoAvicola"
-                                    value={formData.plazoPagoAvicola} onChange={handleChange} placeholder="Sin plazo" />
+                                    value={formData.plazoPagoAvicola} onChange={handleChange} placeholder={String(PLAZOS_PAGO.avicola)} />
                                   <span className="input-group-text">días</span>
                                 </div>
-                                <div className="form-text">Vacío = no se controla la mora.</div>
+                                <div className="form-text">Vacío = {PLAZOS_PAGO.avicola} días.{ampliaTexto.replace("ampliarlo", "alargarlo")}</div>
                               </div>
                             </>
+                          )}
+                          {/* Entre las dos empresas (14/12): solo si compra en las dos. */}
+                          {empresasCliente.includes("forratuc") && empresasCliente.includes("avicola") && !formData.sinCuentaCorriente && (
+                            <div className="col-md-6">
+                              <label htmlFor="topeCuentaCorrienteTotal" className="form-label small mb-1">Límite de crédito entre las dos empresas</label>
+                              <div className="input-group">
+                                <span className="input-group-text">$</span>
+                                <input type="number" min="0" step="0.01" className="form-control" id="topeCuentaCorrienteTotal" name="topeCuentaCorrienteTotal"
+                                  value={formData.topeCuentaCorrienteTotal} onChange={handleChange} placeholder={pesosTope(TOPES_CREDITO.total).replace("$ ", "")} />
+                              </div>
+                              <div className="form-text">Lo que debe en Forratuc + la Avícola. Vacío = {pesosTope(TOPES_CREDITO.total)}.{ampliaTexto}</div>
+                            </div>
                           )}
                           <div className="col-md-6">
                             <label htmlFor="responsableComercial" className="form-label small mb-1">Responsable comercial</label>

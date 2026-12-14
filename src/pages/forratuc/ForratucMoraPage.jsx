@@ -14,7 +14,7 @@ import { obtenerMoraForratuc } from "../../services/api";
  * cada comprobante vence a su fecha + el plazo de pago del cliente; con algo
  * vencido hace más de 7 días (o pasado el límite de crédito) el cliente está
  * BLOQUEADO y no se le vende en cuenta corriente sin autorización.
- * Los clientes sin plazo cargado salen con la antigüedad de su deuda.
+ * Los clientes sin plazo cargado se controlan con el de por defecto (20 días, 14/12).
  */
 const pesos = (n) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(Number(n || 0));
@@ -23,7 +23,7 @@ const FILTROS = [
   { key: "vencidos", etiqueta: "Con deuda vencida" },
   { key: "bloqueados", etiqueta: "Bloqueados" },
   { key: "todos", etiqueta: "Todos los que deben" },
-  { key: "sin_plazo", etiqueta: "Sin plazo cargado" },
+  { key: "sin_plazo", etiqueta: "Con el plazo por defecto" },
 ];
 
 const ForratucMoraPage = () => {
@@ -88,7 +88,7 @@ const ForratucMoraPage = () => {
       { header: "Cliente", valor: (c) => c.razonSocial },
       { header: "Celular", valor: (c) => c.celular || "" },
       { header: "Responsable comercial", valor: (c) => c.responsableComercial || "" },
-      { header: "Plazo (días)", valor: (c) => (c.sinPlazo ? "" : c.plazoPago) },
+      { header: "Plazo (días)", valor: (c) => c.plazoPago },
       { header: "Límite de crédito", valor: (c) => (c.tope == null ? "" : c.tope) },
       { header: "Atraso máximo (días)", valor: (c) => c.atrasoMax },
       { header: "Antigüedad de la deuda (días)", valor: (c) => c.antiguedadMax },
@@ -125,7 +125,7 @@ const ForratucMoraPage = () => {
             ["Deuda total", pesos(kpi.deuda), ""],
             ["Vencido", pesos(kpi.vencido), "text-danger"],
             ["Bloqueados", kpi.bloqueados, kpi.bloqueados ? "text-danger" : ""],
-            ["Sin plazo cargado", kpi.sinPlazo, kpi.sinPlazo ? "text-warning-emphasis" : ""],
+            ["Con el plazo por defecto", kpi.sinPlazo, kpi.sinPlazo ? "text-warning-emphasis" : ""],
           ].map(([t, v, c]) => (
             <div key={t} className="col-6 col-md">
               <div className="card border-0 shadow-sm h-100"><div className="card-body py-2">

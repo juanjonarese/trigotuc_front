@@ -43,7 +43,13 @@ const RegistrarPagoModal = ({
   clientes, mediosPago, clienteInicial = "", onClose, onRegistrado,
   obtenerCuenta = obtenerCuentaClienteForratuc, registrar = registrarCobroForratuc,
   imprimir = imprimirReciboForratuc, campoImputacion = "presupuesto", etiquetaComprobante = "Comprobante",
+  // Pago a PROVEEDORES (2026-12-14): el mismo modal con otra persona y otro papel.
+  campoPersona = "cliente", textos = {}, datosExtra = {},
 }) => {
+  const T = {
+    persona: "Cliente", faltaPersona: "Elegí a quién se le cobra.", comoPago: "Cómo pagó",
+    documento: "Recibo", boton: "Registrar e imprimir recibo", saldoEsDeuda: false, ...textos,
+  };
   const [cobro, setCobro] = useState(() => ({
     cliente: clienteInicial, fecha: obtenerFechaHoy(), pagos: [pagoVacio()], observaciones: "",
   }));
@@ -95,13 +101,14 @@ const RegistrarPagoModal = ({
   };
 
   const guardar = async () => {
-    if (!cobro.cliente) return Swal.fire("Falta el cliente", "Elegí a quién se le cobra.", "warning");
+    if (!cobro.cliente) return Swal.fire(`Falta el ${T.persona.toLowerCase()}`, T.faltaPersona, "warning");
     if (!(total > 0)) return Swal.fire("Falta el importe", "Cargá cuánto pagó.", "warning");
     if (aCuenta < 0) return Swal.fire("Se imputa de más", `Los comprobantes elegidos suman ${pesos(imputado)} y el pago es de ${pesos(total)}.`, "warning");
     const excedido = pendientes.find((p) => Number(reparto[p._id] || 0) > p.pendiente + 0.005);
     if (excedido) return Swal.fire("Importe de más", `Al ${etiquetaComprobante.toLowerCase()} ${excedido.numero} le faltan ${pesos(excedido.pendiente)}.`, "warning");
     return enviar({
-      cliente: cobro.cliente,
+      ...datosExtra,
+      [campoPersona]: cobro.cliente,
       fecha: cobro.fecha,
       pagos: pagosParaEnviar(cobro.pagos, mediosPago),
       imputaciones: Object.entries(reparto)
@@ -118,11 +125,11 @@ const RegistrarPagoModal = ({
     try {
       const recibo = await registrar(datos);
       const cli = clientes.find((c) => c._id === cobro.cliente);
-      imprimir(recibo, { medios: mediosPago, cliente: cli });
+      imprimir(recibo, { medios: mediosPago, cliente: cli, [campoPersona]: cli });
       const resumen = (recibo.imputaciones || []).length
         ? `Cancela ${recibo.imputaciones.map((i) => i.numero).join(", ")}${aCuenta > 0 ? ` y ${pesos(aCuenta)} a cuenta` : ""}.`
         : `${pesos(recibo.total)} a cuenta.`;
-      Swal.fire({ icon: "success", title: `Recibo ${recibo.numero}`, html: `${resumen}<br/><span class="text-muted">Se abrió la impresión del recibo.</span>`, timer: 3500, showConfirmButton: false });
+      Swal.fire({ icon: "success", title: `${T.documento} ${recibo.numero}`, html: `${resumen}<br/><span class="text-muted">Se abrió la impresión.</span>`, timer: 3500, showConfirmButton: false });
       onRegistrado?.(recibo);
     } catch (err) {
       setSaving(false);
@@ -143,11 +150,13 @@ const RegistrarPagoModal = ({
             <div className="modal-body">
               <div className="row g-3 mb-3">
                 <div className="col-12 col-md-7">
-                  <label className="form-label fw-semibold small mb-1">Cliente</label>
+                  <label className="form-label fw-semibold small mb-1">{T.persona}</label>
                   <BuscadorCliente clientes={clientes} value={cobro.cliente} onChange={elegirCliente} />
                   {saldo != null && (
                     <div className="small mt-1">
-                      Saldo actual: <strong className={saldo > 0 ? "text-danger" : ""}>{pesos(saldo ? -saldo : 0)}</strong>{/* deuda en negativo (12/12) */}
+                      {T.saldoEsDeuda
+                        ? <>Le debemos: <strong className={saldo > 0 ? "text-danger" : ""}>{pesos(saldo)}</strong></>
+                        : <>Saldo actual: <strong className={saldo > 0 ? "text-danger" : ""}>{pesos(saldo ? -saldo : 0)}</strong></>}{/* deuda en negativo (12/12) */}
                       {total > 0 && <> · queda en <strong>{pesos(saldo - total)}</strong></>}
                       {cuenta.saldoAFavor > 0 && <span className="text-success ms-2">(tiene {pesos(cuenta.saldoAFavor)} a favor)</span>}
                     </div>
@@ -163,7 +172,7 @@ const RegistrarPagoModal = ({
                 </div>
               </div>
 
-              <label className="form-label fw-semibold small mb-1">Cómo pagó</label>
+              <label className="form-label fw-semibold small mb-1">{T.comoPago}</label>
               <PagosForratuc medios={mediosPago} pagos={cobro.pagos}
                 onChange={(pagos) => setCobro((c) => ({ ...c, pagos }))} />
 
@@ -239,7 +248,7 @@ const RegistrarPagoModal = ({
               <button className="btn btn-outline-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
               <button className="btn btn-success" onClick={guardar} disabled={saving}>
                 {saving ? <span className="spinner-border spinner-border-sm me-1"></span> : <i className="bi bi-printer me-1"></i>}
-                Registrar e imprimir recibo
+                {T.boton}
               </button>
             </div>
           </div>
