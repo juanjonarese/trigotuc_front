@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import { coincide } from "../utils/buscarTexto";
 
 /**
  * Buscador de clientes: se escribe y se filtra, en vez de un <select> con la
@@ -73,9 +74,8 @@ const BuscadorCliente = ({
     if (!q || (elegido && q === nombreCliente(elegido).toLowerCase()))
       return clientes.slice(0, MAX_RESULTADOS);
     return clientes
-      .filter((c) =>
-        `${nombreCliente(c)} ${c.cuit || ""} ${c.telefono || ""}`.toLowerCase().includes(q)
-      )
+      // Sin tildes y por palabras, en cualquier orden (14/12).
+      .filter((c) => coincide(`${nombreCliente(c)} ${c.codigo ?? ""} ${c.cuit || ""} ${c.telefono || ""}`, q))
       .slice(0, MAX_RESULTADOS);
   }, [clientes, texto, elegido]);
 

@@ -51,6 +51,7 @@ const copia = (o, etiqueta) => {
     <h3>Detalle</h3>
     <table>
       <tr><td>Pollitos BB pedidos</td><td class="der fuerte">${fmt(o.cantidad)}</td></tr>
+      ${o.puntoRetiro ? `<tr><td>Retira en</td><td class="der fuerte">${o.puntoRetiro === "incubadora" ? "INCUBADORA" : `FORRAJERÍA${o.viaje?.numero ? ` (camión ${escapeHtml(o.viaje.numero)})` : ""}`}</td></tr>` : ""}
       ${o.cantidadReal != null ? `<tr><td>Pollitos entregados</td><td class="der fuerte">${fmt(o.cantidadReal)}</td></tr>` : ""}
       ${tandas}
       ${o.estado === "pendiente" && o.codigoRetiro ? `<tr><td>Código de retiro</td><td class="der codigo">${escapeHtml(o.codigoRetiro)}</td></tr>` : ""}
@@ -220,4 +221,19 @@ const copiaCamion = (viaje, total, etiqueta) => {
 export const imprimirOrdenCamionPollitos = (viaje, total) =>
   imprimirHtml(
     hojaA4(`Camión ${escapeHtml(viaje.numero || "")}`, copiaCamion(viaje, total, "ORIGINAL") + copiaCamion(viaje, total, "DUPLICADO"))
+  );
+
+// Todo junto (14/12): primero la hoja del camión (solo el total) y después una
+// hoja por cliente, en un solo documento.
+export const imprimirCamionYClientesPollitos = (viaje, total, ordenes) =>
+  imprimirHtml(
+    hojaA4(
+      `Camión ${escapeHtml(viaje.numero || "")}`,
+      [
+        copiaCamion(viaje, total, "ORIGINAL") + copiaCamion(viaje, total, "DUPLICADO"),
+        ...ordenes.map((o) => copia(o, "ORIGINAL") + copia(o, "DUPLICADO")),
+      ]
+        .map((h, i, a) => `<div style="${i < a.length - 1 ? "page-break-after: always;" : ""}">${h}</div>`)
+        .join("")
+    )
   );

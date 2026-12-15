@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { emitirCamionPollitos } from "../services/api";
-import { imprimirOrdenesCargaPollitos, imprimirOrdenCamionPollitos } from "../utils/imprimirOrdenCargaPollitos";
+import { imprimirOrdenesCargaPollitos, imprimirOrdenCamionPollitos, imprimirCamionYClientesPollitos } from "../utils/imprimirOrdenCargaPollitos";
 import { normalizarWhatsapp } from "../utils/whatsappUtils";
 import { formatearFechaLocal } from "../utils/dateUtils";
 
@@ -30,12 +30,29 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
     () => fila.lineas.filter((l) => l.destino === "cliente" && !l.orden && !l.proyectada && l.estado === "reservada"),
     [fila]
   );
-  const [elegidas, setElegidas] = useState(() => candidatas.map((l) => l._id));
+  // Arranca sin tildar (14/12): se tildan hasta llegar a lo que va a buscar el camión.
+  const [elegidas, setElegidas] = useState([]);
+  // Cuántos pollitos va a buscar el camión (14/12, pedido del usuario: "tildo órdenes y me
+  // va sumando hasta tener la cantidad deseada"). Solo de guía: no se manda al back.
+  const [objetivo, setObjetivo] = useState("");
   const [datos, setDatos] = useState({ patente: "", chofer: "", telefonoChofer: "" });
   const [saving, setSaving] = useState(false);
   const [hecho, setHecho] = useState(null); // respuesta del back
 
-  const total = candidatas.filter((l) => elegidas.includes(l._id)).reduce((a, l) => a + l.cantidad, 0);
+  // Punto de retiro (14/12): los que retiran en la INCUBADORA no van en el camión
+  // (solo su orden); el resto, a la forrajería en el camión.
+  // Por defecto, donde retiró cada cliente la última vez (14/12); se cambia a mano.
+  const [enIncubadora, setEnIncubadora] = useState(() =>
+    candidatas.filter((l) => l.cliente?.ultimoRetiroPollitos === "incubadora").map((l) => l._id)
+  );
+  const esIncub = (id) => enIncubadora.includes(id);
+  const ponerRetiro = (id, incub) => setEnIncubadora((e) => (incub ? [...new Set([...e, id])] : e.filter((x) => x !== id)));
+  const tildadas = candidatas.filter((l) => elegidas.includes(l._id));
+  const total = tildadas.filter((l) => !esIncub(l._id)).reduce((a, l) => a + l.cantidad, 0);
+  const totalIncub = tildadas.filter((l) => esIncub(l._id)).reduce((a, l) => a + l.cantidad, 0);
+  const hayCamion = tildadas.some((l) => !esIncub(l._id));
+  const meta = Number(objetivo) || 0;
+  const falta = meta - total;
   const alternar = (id) => setElegidas((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]));
 
   const emitir = async () => {
@@ -43,7 +60,8 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
     try {
       // En el orden de la lista.
       const reservas = candidatas.filter((l) => elegidas.includes(l._id)).map((l) => l._id);
-      const r = await emitirCamionPollitos({ reservas, ...datos });
+      const retiroIncubadora = reservas.filter((id) => esIncub(id));
+      const r = await emitirCamionPollitos({ reservas, retiroIncubadora, ...(hayCamion ? datos : {}) });
       setHecho(r);
       onEmitido?.();
     } catch (err) {
@@ -80,8 +98,28 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                     <div className="alert alert-light border small">No hay clientes sin orden en esta carga.</div>
                   ) : (
                     <>
+                      <div className="mb-2">
+                        <label className="form-label small fw-semibold mb-1">¿Cuántos pollitos va a buscar el camión?</label>
+                        <input type="number" min="0" className="form-control form-control-sm" placeholder="Ej. 15000 (opcional)"
+                          value={objetivo} onChange={(e) => setObjetivo(e.target.value)} />
+                      </div>
+                      <div className={`alert py-2 small mb-2 ${!meta ? "alert-light border" : falta === 0 ? "alert-success" : falta > 0 ? "alert-info" : "alert-warning"}`}>
+                        <div className="d-flex justify-content-between">
+                          <span>Sumado: <strong className="fs-6">{fmt(total)}</strong>{meta ? <> de {fmt(meta)}</> : ""}</span>
+                          {meta > 0 && (
+                            <span className="fw-semibold">
+                              {falta === 0 ? "Completo" : falta > 0 ? `Faltan ${fmt(falta)}` : `Se pasa ${fmt(-falta)}`}
+                            </span>
+                          )}
+                        </div>
+                        {meta > 0 && (
+                          <div className="progress mt-1" style={{ height: 6 }}>
+                            <div className={`progress-bar ${falta < 0 ? "bg-warning" : "bg-success"}`} style={{ width: `${Math.min(100, (total / meta) * 100)}%` }}></div>
+                          </div>
+                        )}
+                      </div>
                       <div className="d-flex justify-content-between small mb-1">
-                        <span className="fw-semibold">Clientes que van en este camión</span>
+                        <span className="fw-semibold">Tildá los clientes que van en este camión</span>
                         <button type="button" className="btn btn-link btn-sm p-0"
                           onClick={() => setElegidas(elegidas.length === candidatas.length ? [] : candidatas.map((l) => l._id))}>
                           {elegidas.length === candidatas.length ? "Ninguno" : "Todos"}
@@ -89,13 +127,31 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                       </div>
                       <ul className="list-group small mb-3">
                         {candidatas.map((l) => (
-                          <li key={l._id} className="list-group-item d-flex align-items-center gap-2">
+                          <li key={l._id} className="list-group-item d-flex align-items-center gap-2 flex-wrap">
                             <input type="checkbox" className="form-check-input m-0" checked={elegidas.includes(l._id)} onChange={() => alternar(l._id)} id={`cam-${l._id}`} />
                             <label htmlFor={`cam-${l._id}`} className="flex-grow-1 mb-0">{nombre(l.cliente)}</label>
-                            <strong>{fmt(l.cantidad)}</strong>
+                            {elegidas.includes(l._id) && (
+                              <div className="btn-group btn-group-sm" role="group" title="Dónde retira">
+                                <button type="button" className={`btn ${!esIncub(l._id) ? "btn-primary" : "btn-outline-primary"}`}
+                                  onClick={() => ponerRetiro(l._id, false)}>
+                                  <i className="bi bi-truck me-1"></i>Forrajería
+                                </button>
+                                <button type="button" className={`btn ${esIncub(l._id) ? "btn-secondary" : "btn-outline-secondary"}`}
+                                  onClick={() => ponerRetiro(l._id, true)}>
+                                  <i className="bi bi-house me-1"></i>Incubadora
+                                </button>
+                              </div>
+                            )}
+                            <strong style={{ minWidth: 60 }} className="text-end">{fmt(l.cantidad)}</strong>
                           </li>
                         ))}
                       </ul>
+                      {totalIncub > 0 && (
+                        <div className="small text-muted mb-2">
+                          <i className="bi bi-house me-1"></i>Retiran en la incubadora: <strong>{fmt(totalIncub)}</strong> (solo su orden, no van en el camión)
+                        </div>
+                      )}
+                      {hayCamion && (
                       <div className="row g-2">
                         <div className="col-4">
                           <input className="form-control form-control-sm text-uppercase" placeholder="Patente" value={datos.patente}
@@ -110,11 +166,12 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                             onChange={(e) => setDatos((d) => ({ ...d, telefonoChofer: e.target.value }))} />
                         </div>
                       </div>
+                      )}
                     </>
                   )}
                 </div>
                 <div className="modal-footer">
-                  <span className="me-auto small">Total: <strong>{fmt(total)}</strong> pollitos</span>
+                  <span className="me-auto small">En el camión: <strong>{fmt(total)}</strong>{totalIncub ? <> · incubadora {fmt(totalIncub)}</> : ""}</span>
                   <button type="button" className="btn btn-secondary" onClick={onCerrar} disabled={saving}>Cancelar</button>
                   <button type="submit" className="btn btn-success" disabled={saving || elegidas.length === 0}>
                     {saving ? "Emitiendo…" : `Emitir ${elegidas.length} orden${elegidas.length === 1 ? "" : "es"}`}
@@ -125,30 +182,50 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
               <>
                 <div className="modal-body">
                   <div className="alert alert-success small mb-3">
-                    Camión <strong>{hecho.viaje.numero}</strong>: {hecho.ordenes.length} orden{hecho.ordenes.length === 1 ? "" : "es"}, {fmt(hecho.total)} pollitos.
+                    {hecho.viaje
+                      ? <>Camión <strong>{hecho.viaje.numero}</strong>: {fmt(hecho.total)} pollitos a la forrajería.</>
+                      : <>Sin camión: todos retiran en la incubadora.</>}
+                    {hecho.totalIncubadora > 0 && <> Retiran en la incubadora: {fmt(hecho.totalIncubadora)}.</>}
                   </div>
                   <ul className="list-group small mb-3">
                     {hecho.ordenes.map((o) => (
                       <li key={o._id} className="list-group-item d-flex justify-content-between">
-                        <span>{o.numero} · {nombre(o.cliente)}</span>
+                        <span>
+                          {o.numero} · {nombre(o.cliente)}{" "}
+                          {o.puntoRetiro === "incubadora"
+                            ? <span className="badge bg-secondary">retira en la incubadora</span>
+                            : <span className="badge bg-primary">en el camión</span>}
+                        </span>
                         <span>{fmt(o.cantidad)} · código <strong>{o.codigoRetiro}</strong></span>
                       </li>
                     ))}
                   </ul>
                   <div className="d-grid gap-2">
-                    <button className="btn btn-primary"
-                      onClick={() => imprimirOrdenCamionPollitos({ ...hecho.viaje, fechaNacimiento: hecho.viaje.fechaNacimiento || fila.fechaNacimiento }, hecho.total)}>
-                      <i className="bi bi-truck me-1"></i>Imprimir la orden del camión (solo el total, para la incubadora)
-                    </button>
-                    <button className="btn btn-outline-secondary" onClick={() => imprimirOrdenesCargaPollitos(hecho.ordenes)}>
+                    {hecho.viaje && (
+                      <>
+                        <button className="btn btn-success"
+                          onClick={() => imprimirCamionYClientesPollitos({ ...hecho.viaje, fechaNacimiento: hecho.viaje.fechaNacimiento || fila.fechaNacimiento }, hecho.total, hecho.ordenes)}>
+                          <i className="bi bi-printer-fill me-1"></i>Imprimir todo (la del camión + una por cliente)
+                        </button>
+                        <button className="btn btn-outline-primary"
+                          onClick={() => imprimirOrdenCamionPollitos({ ...hecho.viaje, fechaNacimiento: hecho.viaje.fechaNacimiento || fila.fechaNacimiento }, hecho.total)}>
+                          <i className="bi bi-truck me-1"></i>Imprimir la orden del camión (solo el total, para el camionero)
+                        </button>
+                      </>
+                    )}
+                    <button className={`btn ${hecho.viaje ? "btn-outline-secondary" : "btn-success"}`} onClick={() => imprimirOrdenesCargaPollitos(hecho.ordenes)}>
                       <i className="bi bi-printer me-1"></i>Imprimir las órdenes de los clientes (una hoja por cliente)
                     </button>
-                    <button className="btn text-white" style={{ background: "#25D366" }} onClick={() => whatsapp(hecho.viaje.telefonoChofer)}>
-                      <i className="bi bi-whatsapp me-1"></i>WhatsApp al camionero
-                    </button>
-                    <button className="btn btn-outline-success" onClick={() => whatsapp("")}>
-                      <i className="bi bi-whatsapp me-1"></i>WhatsApp a la incubadora (elegís el contacto)
-                    </button>
+                    {hecho.viaje && (
+                      <>
+                        <button className="btn text-white" style={{ background: "#25D366" }} onClick={() => whatsapp(hecho.viaje.telefonoChofer)}>
+                          <i className="bi bi-whatsapp me-1"></i>WhatsApp al camionero
+                        </button>
+                        <button className="btn btn-outline-success" onClick={() => whatsapp("")}>
+                          <i className="bi bi-whatsapp me-1"></i>WhatsApp a la incubadora (elegís el contacto)
+                        </button>
+                      </>
+                    )}
                   </div>
                   <div className="form-text">El WhatsApp lleva solo la cantidad de pollitos a cargar.</div>
                 </div>

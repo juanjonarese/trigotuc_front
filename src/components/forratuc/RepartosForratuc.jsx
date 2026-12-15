@@ -10,7 +10,7 @@ import {
   anularRepartoForratuc,
 } from "../../services/api";
 import { formatearFechaLocal, obtenerFechaHoy } from "../../utils/dateUtils";
-import { mensajeCamionero, imprimirReparto } from "../../utils/forratuc/repartoForratuc";
+import { mensajeCamionero, imprimirReparto, totalCarga } from "../../utils/forratuc/repartoForratuc";
 import { normalizarWhatsapp } from "../../utils/whatsappUtils";
 import { tienePermiso } from "../../utils/permisos";
 
@@ -237,7 +237,10 @@ const RepartosForratuc = ({ lado = "forratuc" }) => {
                     {r.paradas.filter((p) => !p.anulado).map((p) => p.clienteNombre).join(" → ")}
                     {r.anulados?.length > 0 && <div className="text-danger">Anulado: {r.anulados.join(", ")} (sacalo del reparto)</div>}
                   </td>
-                  <td className="small">{r.totales.map((t) => `${fmt(t.cantidad)} ${t.descripcion}`).join(" · ")}</td>
+                  <td className="small">
+                    <div className="fw-bold">Total: {totalCarga(r).map((t) => `${fmt(t.cantidad)} ${t.unidad}`).join(" + ")}</div>
+                    <div className="text-muted">{r.totales.map((t) => `${fmt(t.cantidad)} ${t.descripcion}`).join(" · ")}</div>
+                  </td>
                   <td className="text-end">{pesos(r.totalImporte)}</td>
                   <td><span className={`badge ${ESTADO[r.estado]?.[0]}`}>{ESTADO[r.estado]?.[1]}</span></td>
                   <td className="text-end text-nowrap">

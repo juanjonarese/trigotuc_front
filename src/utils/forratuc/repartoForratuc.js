@@ -15,6 +15,23 @@ const pesos = (n) => new Intl.NumberFormat("es-AR", { style: "currency", currenc
 const cantidad = (l) => `${fmt(l.cantidad)} ${l.unidad || ""}`.trim();
 const vivas = (r) => (r.paradas || []).filter((p) => !p.anulado);
 
+/**
+ * El TOTAL de toda la carga (14/12, pedido del usuario: "que el camionero solo cuente
+ * bolsas"): los totales por producto sumados por unidad, las bolsas primero.
+ * [{ unidad, cantidad }]. Ej.: 245 bolsas · 10 cajones.
+ */
+export const totalCarga = (r) => {
+  const m = new Map();
+  for (const t of r.totales || []) {
+    const u = t.unidad || "unidades";
+    m.set(u, (m.get(u) || 0) + Number(t.cantidad || 0));
+  }
+  return [...m.entries()]
+    .map(([unidad, cantidad]) => ({ unidad, cantidad }))
+    .sort((a, b) => (a.unidad === "bolsas" ? -1 : b.unidad === "bolsas" ? 1 : b.cantidad - a.cantidad));
+};
+const textoTotal = (r) => totalCarga(r).map((t) => `${fmt(t.cantidad)} ${t.unidad}`).join(" + ");
+
 /** El texto para el WhatsApp del camionero. */
 export const mensajeCamionero = (r) => {
   const cab = [
@@ -30,12 +47,15 @@ export const mensajeCamionero = (r) => {
   const totales = (r.totales || []).map((t) => `• ${cantidad(t)} ${t.descripcion}`);
   return [
     ...cab,
+    `*Total a cargar: ${textoTotal(r)}*`,
     "",
     "*1) CLIENTES Y LO QUE LLEVA CADA UNO*",
     paradas.join("\n\n"),
     "",
     "*2) CARGA TOTAL POR PRODUCTO*",
     ...totales,
+    "",
+    `*TOTAL A CARGAR: ${textoTotal(r)}*`,
     r.observaciones ? `\nObs.: ${r.observaciones}` : "",
   ].join("\n").trim();
 };
@@ -60,6 +80,10 @@ const ESTILOS = `
   .firmas { display: flex; gap: 15mm; margin-top: 16mm; }
   .firma { flex: 1; border-top: 1px solid #000; padding-top: 1mm; text-align: center; font-size: 8.5pt; }
   .sello { color: #b00; font-weight: bold; }
+  .total { border: 3px solid #000; padding: 3mm 4mm; margin-bottom: 2mm; display: flex; justify-content: space-between; align-items: center; }
+  .total .et { font-size: 11pt; font-weight: bold; letter-spacing: 1px; }
+  .total .n { font-size: 22pt; font-weight: bold; }
+  tfoot td { font-weight: bold; background: #eee; }
 `;
 
 /** La orden para el depósito (y copia para el chofer): el total arriba y el detalle por cliente. */
@@ -78,11 +102,14 @@ export const imprimirReparto = (r) => {
       </div>
     </header>
 
+    <div class="total"><div class="et">TOTAL DE LA CARGA</div><div class="n">${escapeHtml(textoTotal(r).toUpperCase())}</div></div>
+
     <h2>CARGA TOTAL POR PRODUCTO</h2>
     <table>
       <thead><tr><th>Código</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Clientes</th></tr></thead>
       <tbody>${(r.totales || []).map((t) => `<tr><td>${escapeHtml(t.codigo || "")}</td><td>${escapeHtml(t.descripcion)}</td>
         <td class="num"><strong>${escapeHtml(cantidad(t))}</strong></td><td class="num">${t.clientes}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="2">TOTAL</td><td class="num">${escapeHtml(textoTotal(r))}</td><td class="num">${paradas.length}</td></tr></tfoot>
     </table>
 
     <h2>CLIENTES (EN EL ORDEN DEL RECORRIDO)</h2>

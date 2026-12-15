@@ -3,6 +3,7 @@ import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
 import BuscadorCliente from "../components/BuscadorCliente";
 import PlanPorDestino from "../components/PlanPorDestino";
+import ResumenClientesPlan from "../components/ResumenClientesPlan";
 import InformeClientesPlan from "../components/InformeClientesPlan";
 import {
   obtenerPlanPollitos,
@@ -428,13 +429,36 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
       Swal.fire("Falta el cliente", "Elegí a quién se le vende.", "warning");
       return;
     }
+    // Los números son ESTIMATIVOS (14/12, pedido del usuario: "si nacen 12 mil, que puedan
+    // asignar 14 mil; una vez nacidos deciden a quiénes van"): se puede prometer de más,
+    // con un aviso con los totales.
+    if (excede) {
+      const comprometido = (fila.aClientes || 0) + (fila.aGranja || 0) + (fila.aMostrador || 0);
+      const { isConfirmed } = await Swal.fire({
+        icon: "warning",
+        title: noAlcanza ? "Ese día no nacen pollitos" : "Se pasa de lo que va a nacer",
+        html:
+          `<div class="text-start small">` +
+          `<div>${fila.nacio ? "Nacieron" : "Van a nacer (estimado)"}: <b>${formatearNumero(fila.aNacer)}</b></div>` +
+          `<div>Ya comprometidos: <b>${formatearNumero(comprometido)}</b></div>` +
+          `<div>Con estos ${formatearNumero(pedidos)}: <b>${formatearNumero(comprometido + pedidos)}</b> ` +
+          `(<span class="text-danger">se pasa ${formatearNumero(comprometido + pedidos - fila.aNacer)}</span>)</div>` +
+          `<div class="mt-2 text-muted">${noAlcanza
+            ? "Hoy no alcanza el huevo para esa carga: si no se mueve la carga, no va a haber pollitos ese día."
+            : "Los números son estimativos: cuando nazcan se decide a quiénes van."}</div></div>`,
+        showCancelButton: true,
+        confirmButtonText: "Asignar igual",
+        cancelButtonText: "Cancelar",
+      });
+      if (!isConfirmed) return;
+    }
     setSaving(true);
     try {
       await crearReservaPollitos({
         // Las reservas cuelgan de una tanda; todas las de una carga comparten
         // lote y fecha de ingreso, así que el back las agrupa igual. Una carga
         // proyectada no tiene tanda: la reserva va contra el día en que nace.
-        ...(esProy ? { fechaNacimiento: fila.claveNacimiento } : { tanda: fila.tandaReferencia }),
+        ...(esProy || noAlcanza ? { fechaNacimiento: fila.claveNacimiento } : { tanda: fila.tandaReferencia }),
         destino: form.destino,
         ...(form.destino === "cliente"
           ? { cliente: form.cliente }
@@ -620,7 +644,16 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                               )}
                             </td>
                             <td className="text-end fw-semibold">
-                              {formatearNumero(l.cantidad)}
+                              {l.cantidadEntregada != null && l.cantidadEntregada !== l.cantidad ? (
+                                <>
+                                  {formatearNumero(l.cantidadEntregada)}
+                                  <div className="small text-muted fw-normal" title="Lo que no se llevó volvió al stock y quedó libre">
+                                    de {formatearNumero(l.cantidad)} acordados
+                                  </div>
+                                </>
+                              ) : (
+                                formatearNumero(l.cantidad)
+                              )}
                             </td>
                             <td>
                               {l.proyectada ? (
@@ -759,7 +792,8 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                 </div>
               )}
 
-              {!sinCarga && !noAlcanza && (
+              {/* También en un día que no alcanza (14/12): se promete igual, con el aviso. */}
+              {!sinCarga && (
                 <>
                   <hr />
 
@@ -848,8 +882,10 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                       <div className="col-12">
                         <div className="alert alert-warning py-1 px-2 small mb-0 mt-1">
                           <i className="bi bi-exclamation-triangle me-1"></i>
-                          Se pasa de lo que va a nacer: quedan {formatearNumero(fila.libre)} libres.
-                          Se puede igual, pero la carga queda marcada como sobrevendida.
+                          {noAlcanza
+                            ? "Ese día no nacen pollitos (no alcanza el huevo). Se puede asignar igual, queda sobrevendido."
+                            : <>Se pasa de lo que va a nacer: quedan {formatearNumero(fila.libre)} libres.
+                              Se puede igual (los números son estimativos), la carga queda sobrevendida.</>}
                         </div>
                       </div>
                     )}
@@ -1097,7 +1133,8 @@ const PlanPollitosPage = () => {
   // Calendario o Por destino. También se recuerda en el navegador.
   const [solapa, setSolapa] = useState(() => {
     try {
-      return localStorage.getItem(CLAVE_SOLAPA) === "destino" ? "destino" : "calendario";
+      const v = localStorage.getItem(CLAVE_SOLAPA);
+      return ["destino", "clientes"].includes(v) ? v : "calendario";
     } catch {
       return "calendario";
     }
@@ -1719,6 +1756,7 @@ const PlanPollitosPage = () => {
               {[
                 ["calendario", "bi-calendar3", "Calendario"],
                 ["destino", "bi-people", "Por destino"],
+                ["clientes", "bi-list-ol", "Por cliente"],
               ].map(([v, icono, texto]) => (
                 <li className="nav-item" key={v}>
                   <button
@@ -1733,7 +1771,9 @@ const PlanPollitosPage = () => {
               ))}
             </ul>
 
-            {solapa === "destino" ? (
+            {solapa === "clientes" ? (
+              <ResumenClientesPlan filas={filas} claveHoy={claveHoy} onAbrirCarga={(f) => setAbierta(f.clave)} />
+            ) : solapa === "destino" ? (
               <PlanPorDestino
                 filas={filas}
                 clientes={clientes}

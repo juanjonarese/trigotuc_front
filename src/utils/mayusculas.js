@@ -27,6 +27,15 @@ const vaEnMayusculas = (el) => {
   return true;
 };
 
+// ⚠️ El valor se escribe con el setter NATIVO del prototipo, no con `el.value = …`.
+// React lleva un registro del último valor que vio (lo engancha en `el.value`):
+// asignar `el.value` actualiza ese registro, y entonces React cree que no cambió
+// nada y NO dispara el onChange (bug del 14/12: no filtraba ni guardaba mientras
+// se escribía; recién al borrar una letra). Con el setter nativo el registro queda
+// con el valor viejo y React ve el cambio.
+const setterNativo = (el) =>
+  Object.getOwnPropertyDescriptor(el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, "value").set;
+
 export const instalarMayusculas = () => {
   if (typeof document === "undefined" || window.__mayusculas) return;
   window.__mayusculas = true;
@@ -37,7 +46,7 @@ export const instalarMayusculas = () => {
     const M = v.toLocaleUpperCase("es-AR");
     if (M === v) return;
     const { selectionStart: a, selectionEnd: b } = el;
-    el.value = M;
+    setterNativo(el).call(el, M);
     try { if (a != null) el.setSelectionRange(a, b); } catch { /* algunos tipos no lo permiten */ }
   }, true);
 };

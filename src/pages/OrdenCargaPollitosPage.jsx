@@ -513,6 +513,7 @@ const OrdenCargaPollitosPage = () => {
                             <td className="fw-bold">
                               {o.numero}
                               {o.viaje?.numero && <div><span className="badge bg-primary bg-opacity-75 fw-normal"><i className="bi bi-truck me-1"></i>{o.viaje.numero}</span></div>}
+                              {o.puntoRetiro === "incubadora" && <div><span className="badge bg-secondary fw-normal"><i className="bi bi-house me-1"></i>retira en incubadora</span></div>}
                             </td>
                             <td>{formatearFechaLocal(o.fechaEmision)}</td>
                             <td>{nombreCliente(o.cliente)}</td>
