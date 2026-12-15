@@ -7,13 +7,15 @@
  *
  * Quedan afuera:
  *  - los que no son de texto (número, fecha, mail, contraseña, url…);
- *  - por nombre/id: mail, usuario de login, contraseña, clave, url/web/link, CBU y alias;
+ *  - por nombre/id: mail, contraseña, clave, url/web/link, CBU y alias;
  *  - todo lo que esté dentro de un elemento con `data-minusculas` (el login, el
  *    chat del asistente). Un campo nuevo que tenga que respetar minúsculas: ponerle
  *    `data-minusculas`.
  */
 const TIPOS_TEXTO = new Set(["text", "search", ""]);
-const NOMBRES_FUERA = /(e-?mail|correo|usuario|contrase|password|clave|url|web|link|cbu|alias)/i;
+// "usuario" NO va (14/12): el nombre en Usuarios y el del chofer en Camiones se llaman
+// `nombreUsuario` y tienen que ir en mayúsculas. El login queda afuera por su `data-minusculas`.
+const NOMBRES_FUERA = /(e-?mail|correo|contrase|password|clave|url|web|link|cbu|alias)/i;
 
 const vaEnMayusculas = (el) => {
   if (!el || el.readOnly || el.disabled) return false;

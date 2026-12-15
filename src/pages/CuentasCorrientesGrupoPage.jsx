@@ -313,6 +313,40 @@ const CuentasClientes = ({ selector = null }) => {
     return d.observaciones || "";
   };
 
+  // Detalle RESUMIDO para el papel y el Excel (14/12, pedido del usuario: "más resumido,
+  // no tanta descripción como pollo entero o los alimentos"): por rubro, con la
+  // cantidad sumada por unidad. "Alimento 25 bolsas · Pollo 10 cajones · Flete".
+  const RUBRO_CLASE = { entero: "Pollo", trozado: "Trozado", huevo: "Huevo", pollito: "Pollitos", alimento: "Alimento", granel: "Granel", flete: "Flete", otros: "Otros" };
+  const rubroDeLinea = (m, l) => {
+    if (m.empresa === "avicola") {
+      const k = String(l.clave || "").split(":")[0];
+      return RUBRO_CLASE[k] || (k ? "Otros" : null);
+    }
+    return RUBRO_CLASE[l.clase] || "Otros";
+  };
+  const detalleResumido = (m) => {
+    const d = m.documento;
+    if (m.tipo === "cobro") {
+      if (d.origen === "saldo_inicial") return d.observaciones || "";
+      return (d.pagos || []).map((p) => nombreMedio(m, p)).join(" + ");
+    }
+    const grupos = new Map();
+    for (const l of d.lineas || []) {
+      const rubro = rubroDeLinea(m, l);
+      if (!rubro) continue;
+      // El flete no suma cantidad: es un cargo.
+      const unidad = rubro === "Flete" ? "" : l.unidad || "";
+      const k = `${rubro}|${unidad}`;
+      const g = grupos.get(k) || { rubro, unidad, cantidad: 0 };
+      g.cantidad += Number(l.cantidad) || 0;
+      grupos.set(k, g);
+    }
+    if (!grupos.size) return d.observaciones || "";
+    return [...grupos.values()]
+      .map((g) => (g.unidad ? `${g.rubro} ${g.cantidad.toLocaleString("es-AR", { maximumFractionDigits: 2 })} ${g.unidad}` : g.rubro))
+      .join(" · ");
+  };
+
   const detalleMovimiento = (m) => {
     const d = m.documento;
     const e = estadoComprobante.get(`${m.empresa}:${m._id}`);
@@ -357,7 +391,7 @@ const CuentasClientes = ({ selector = null }) => {
   });
   const marca = empresa ? MARCA[empresa] : empresas.map((e) => MARCA[e.clave]).join(" · ");
   const resumen = (modo) =>
-    imprimirResumenCuenta(cuentaParaResumen(), { modo, desde, hasta, marca, detalle: (m) => conEmpresa(detalleTexto(m), m.empresa) });
+    imprimirResumenCuenta(cuentaParaResumen(), { modo, desde, hasta, marca, detalle: (m) => conEmpresa(detalleResumido(m), m.empresa) });
 
   const excelResumen = (modo) => {
     const nombre = String(cuenta.cliente.razonSocial || "cliente").replace(/[^\w]+/g, "_").slice(0, 30);
@@ -388,7 +422,7 @@ const CuentasClientes = ({ selector = null }) => {
         { header: "Fecha", valor: (m) => formatearFechaLocal(m.fecha) },
         { header: "Empresa", valor: (m) => nombreEmpresa(m.empresa) },
         { header: "Comprobante", valor: (m) => `${m.concepto} ${m.numero}` },
-        { header: "Detalle", valor: detalleTexto },
+        { header: "Detalle", valor: detalleResumido },
         { header: "Debe", valor: (m) => m.debe || 0 },
         { header: "Haber", valor: (m) => m.haber || 0 },
         { header: "Saldo", valor: (m) => vista(m.saldo) },
