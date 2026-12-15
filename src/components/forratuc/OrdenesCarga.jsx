@@ -194,7 +194,6 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
           {esForratuc
             ? "La orden que lleva el chofer para cargar alimento a granel. Producción la ve para cargar el camión."
             : "Las órdenes que emitió Forratuc: cargá el camión y confirmá con lo que salió y el estado del equipo."}
-          <span className="badge bg-warning text-dark ms-2">En desarrollo</span>
         </div>
         <div className="ms-auto d-flex gap-2 align-items-center">
           <div className="form-check form-switch mb-0">

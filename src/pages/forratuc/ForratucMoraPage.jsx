@@ -111,7 +111,6 @@ const ForratucMoraPage = () => {
             <i className="bi bi-exclamation-octagon me-2 text-secondary"></i>
             Clientes en mora
           </h1>
-          <span className="badge bg-warning text-dark">En desarrollo</span>
           <div className="ms-auto d-flex gap-2">
             <button className="btn btn-outline-secondary btn-sm" onClick={cargar} title="Actualizar"><i className="bi bi-arrow-clockwise"></i></button>
             <button className="btn btn-outline-dark btn-sm" onClick={imprimir} disabled={!visibles.length}><i className="bi bi-printer me-1"></i>Imprimir</button>

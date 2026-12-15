@@ -242,7 +242,6 @@ const ForratucAnalisisClientesPage = () => {
             <i className="bi bi-people me-2 text-secondary"></i>
             Análisis de clientes
           </h1>
-          <span className="badge bg-warning text-dark">En desarrollo</span>
           <div className="ms-auto d-flex gap-2">
             <select className="form-select form-select-sm" value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
               {PERIODOS.map((p) => <option key={p.key} value={p.key}>{p.etiqueta}</option>)}

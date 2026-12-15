@@ -590,7 +590,6 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                 <div className="d-flex justify-content-end mb-2">
                   <button type="button" className="btn btn-success btn-sm" onClick={() => onCamion(fila)}>
                     <i className="bi bi-truck me-1"></i>Emitir órdenes / camión
-                    <span className="badge bg-warning text-dark ms-2">En desarrollo</span>
                   </button>
                 </div>
               )}

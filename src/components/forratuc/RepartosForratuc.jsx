@@ -202,7 +202,6 @@ const RepartosForratuc = ({ lado = "forratuc" }) => {
           {esForratuc
             ? "Juntá en un camión los presupuestos ya emitidos, en el orden del recorrido. Al camionero le va el resumen por WhatsApp y al Depósito Producción, la orden."
             : "Los repartos que armó Forratuc: prepará la carga (el total por producto arriba de la orden) y marcá el camión cargado."}
-          <span className="badge bg-warning text-dark ms-2">En desarrollo</span>
         </div>
         <div className="ms-auto d-flex gap-2 align-items-center">
           <div className="form-check form-switch mb-0">

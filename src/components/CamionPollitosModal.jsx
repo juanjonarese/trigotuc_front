@@ -92,7 +92,6 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                   <div className="small text-muted mb-2">
                     Nacimiento {formatearFechaLocal(fila.fechaNacimiento)}
                     {!fila.nacio && " · todavía no nacieron: la orden queda pendiente y se entrega cuando nazcan"}
-                    <span className="badge bg-warning text-dark ms-2">En desarrollo</span>
                   </div>
                   {candidatas.length === 0 ? (
                     <div className="alert alert-light border small">No hay clientes sin orden en esta carga.</div>
