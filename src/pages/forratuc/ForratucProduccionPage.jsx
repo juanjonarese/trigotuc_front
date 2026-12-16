@@ -163,7 +163,7 @@ const ForratucProduccionPage = () => {
                       valor={`${fmt(datos.total)} unid.`}
                       sub={`${productosConStock} ${productosConStock === 1 ? "producto" : "productos"} con stock`} />
                     {grupos.map((g) => (
-                      <Cuadro key={g.titulo} badge={g.titulo.replace(/^Alimento balanceado — /, "")}
+                      <Cuadro key={g.titulo} badge={g.titulo.replace(/^Alimentos? balanceados? — /, "")}
                         valor={`${fmt(g.items.reduce((a, p) => a + p.cantidad, 0))} unid.`}
                         sub={`${g.items.length} ${g.items.length === 1 ? "producto" : "productos"}`} />
                     ))}

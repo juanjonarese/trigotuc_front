@@ -50,3 +50,10 @@ body:has(.modal.show) {
 .modal-dialog.modal-alta {
   --bs-modal-width: 620px;
 }
+
+/* Stock de Forratuc (16/12): una línea suave entre los grupos de una tarjeta
+   (huevos, pollitos, alimento bovinos, parrilleros…). Grupo en StockPiezas.jsx. */
+.stock-grupo + .stock-grupo {
+  border-top: 1px solid #ced4da;
+  padding-top: 0.5rem;
+}

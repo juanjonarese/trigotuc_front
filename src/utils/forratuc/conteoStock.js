@@ -9,7 +9,7 @@ import { obtenerFechaHoy } from "../dateUtils";
  */
 
 const ETIQUETA_RUBRO = {
-  alimento: "Alimento balanceado", otros: "Otros",
+  alimento: "Alimentos balanceados", otros: "Otros", // 16/12: en plural (pedido del cliente)
   // Uno de "otros" que se muestra con la avícola (25/11).
   pollo: "Pollo entero", trozado: "Trozado", huevo: "Huevo", pollito: "Pollitos",
 };

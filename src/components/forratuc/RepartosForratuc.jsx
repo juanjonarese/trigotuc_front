@@ -74,6 +74,24 @@ const RepartosForratuc = ({ lado = "forratuc" }) => {
 
   const set = (c) => setModal((m) => ({ ...m, ...c }));
 
+  // Choferes dados de alta (16/12): al elegir uno se completa su celular.
+  const choferPorNombre = (nombre) =>
+    (constantes?.choferes || []).find((c) => c.nombre.toUpperCase() === String(nombre || "").trim().toUpperCase());
+  const escribirChofer = (nombre) => {
+    const c = choferPorNombre(nombre);
+    set(c ? { chofer: c.nombre, telefonoChofer: c.telefono || "" } : { chofer: nombre });
+  };
+  // Un camión con su chofer asignado (Altas → Camiones) lo propone, si todavía no hay chofer.
+  const elegirCamion = (id) => {
+    const cam = (constantes?.camiones || []).find((c) => String(c._id) === id);
+    const asignado = cam?.choferes?.length
+      ? (constantes?.choferes || []).find((c) => String(c._id) === cam.choferes[0]) : null;
+    setModal((m) => ({
+      ...m, camion: id,
+      ...(asignado && !m.chofer.trim() ? { chofer: asignado.nombre, telefonoChofer: asignado.telefono || "" } : {}),
+    }));
+  };
+
   // Los que se pueden sumar: los disponibles de ese depósito + los que ya están elegidos.
   const juntar = (elegidas, disponibles) =>
     [...elegidas, ...disponibles.filter((d) => !elegidas.some((p) => idDe(p) === idDe(d)))];
@@ -225,7 +243,7 @@ const RepartosForratuc = ({ lado = "forratuc" }) => {
       ) : (
         <div className="table-responsive">
           <table className="table table-sm table-hover align-middle">
-            <thead><tr><th>N°</th><th>Fecha</th><th>Camión</th><th>Clientes</th><th>Carga</th><th className="text-end">Importe</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>N°</th><th>Fecha</th><th>Camión</th><th>Clientes</th><th>Carga</th>{esForratuc && <th className="text-end">Importe</th>}<th>Estado</th><th></th></tr></thead>
             <tbody>
               {repartos.map((r) => (
                 <tr key={r._id}>
@@ -240,7 +258,8 @@ const RepartosForratuc = ({ lado = "forratuc" }) => {
                     <div className="fw-bold">Total: {totalCarga(r).map((t) => `${fmt(t.cantidad)} ${t.unidad}`).join(" + ")}</div>
                     <div className="text-muted">{r.totales.map((t) => `${fmt(t.cantidad)} ${t.descripcion}`).join(" · ")}</div>
                   </td>
-                  <td className="text-end">{pesos(r.totalImporte)}</td>
+                  {/* El depósito no ve precios (16/12, pedido del cliente). */}
+                  {esForratuc && <td className="text-end">{pesos(r.totalImporte)}</td>}
                   <td><span className={`badge ${ESTADO[r.estado]?.[0]}`}>{ESTADO[r.estado]?.[1]}</span></td>
                   <td className="text-end text-nowrap">
                     {puedeCargar && r.estado === "pendiente" && (
@@ -292,7 +311,7 @@ const RepartosForratuc = ({ lado = "forratuc" }) => {
                     </div>
                     <div className="col-md-3">
                       <label className="form-label small fw-semibold mb-1">Camión</label>
-                      <select className="form-select form-select-sm" value={modal.camion} onChange={(e) => set({ camion: e.target.value })}>
+                      <select className="form-select form-select-sm" value={modal.camion} onChange={(e) => elegirCamion(e.target.value)}>
                         <option value="">— Otro (patente a mano) —</option>
                         {constantes.camiones.map((c) => <option key={c._id} value={c._id}>{c.patente} · {c.marca}</option>)}
                       </select>
@@ -303,7 +322,14 @@ const RepartosForratuc = ({ lado = "forratuc" }) => {
                     </div>
                     <div className="col-md-3">
                       <label className="form-label small fw-semibold mb-1">Chofer</label>
-                      <input className="form-control form-control-sm" value={modal.chofer} onChange={(e) => set({ chofer: e.target.value })} />
+                      {/* Busca en los choferes dados de alta; se puede escribir otro. */}
+                      <input className="form-control form-control-sm" list="repartoChoferes" placeholder="Buscá o escribí"
+                        value={modal.chofer} onChange={(e) => escribirChofer(e.target.value)} />
+                      <datalist id="repartoChoferes">
+                        {(constantes.choferes || []).map((c) => (
+                          <option key={c._id} value={c.nombre}>{c.telefono ? `Cel. ${c.telefono}` : "sin celular"}</option>
+                        ))}
+                      </datalist>
                     </div>
                     <div className="col-md-2">
                       <label className="form-label small fw-semibold mb-1">Celular del chofer</label>

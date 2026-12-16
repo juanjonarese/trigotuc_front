@@ -11,7 +11,6 @@ import { imprimirHtml } from "../imprimirHtml";
  * `reparto` = lo que devuelve /repartos-forratuc (paradas + totales).
  */
 const fmt = (n) => Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 3 });
-const pesos = (n) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(Number(n || 0));
 const cantidad = (l) => `${fmt(l.cantidad)} ${l.unidad || ""}`.trim();
 const vivas = (r) => (r.paradas || []).filter((p) => !p.anulado);
 
@@ -86,7 +85,8 @@ const ESTILOS = `
   tfoot td { font-weight: bold; background: #eee; }
 `;
 
-/** La orden para el depósito (y copia para el chofer): el total arriba y el detalle por cliente. */
+/** La orden para el depósito (y copia para el chofer): el total arriba y el detalle por cliente.
+ * SIN precios (16/12, pedido del cliente: es el formulario del depósito). */
 export const imprimirReparto = (r) => {
   const paradas = vivas(r);
   const depositos = (r.depositos || []).map((d) => d.etiqueta).join(", ");
@@ -114,13 +114,12 @@ export const imprimirReparto = (r) => {
 
     <h2>CLIENTES (EN EL ORDEN DEL RECORRIDO)</h2>
     <table>
-      <thead><tr><th style="width:6mm">#</th><th>Cliente</th><th>Lleva</th><th class="num">Importe</th></tr></thead>
+      <thead><tr><th style="width:6mm">#</th><th>Cliente</th><th>Lleva</th></tr></thead>
       <tbody>${paradas.map((p, i) => `<tr class="parada">
         <td>${i + 1}</td>
         <td><strong>${escapeHtml(p.clienteNombre)}</strong><br/><span class="gris">${escapeHtml([p.domicilio, p.telefono && `Tel. ${p.telefono}`].filter(Boolean).join(" · "))}</span>
           <br/><span class="gris">Presupuesto ${escapeHtml(p.numero)} · ${escapeHtml(p.condicion)}</span></td>
-        <td>${p.lineas.map((l) => `${escapeHtml(cantidad(l))} ${escapeHtml(l.descripcion)}`).join("<br/>")}</td>
-        <td class="num">${pesos(p.total)}</td></tr>`).join("")}</tbody>
+        <td>${p.lineas.map((l) => `${escapeHtml(cantidad(l))} ${escapeHtml(l.descripcion)}`).join("<br/>")}</td></tr>`).join("")}</tbody>
     </table>
     ${r.observaciones ? `<p><strong>Observaciones:</strong> ${escapeHtml(r.observaciones)}</p>` : ""}
     ${r.observacionesCarga ? `<p><strong>Carga:</strong> ${escapeHtml(r.observacionesCarga)}</p>` : ""}

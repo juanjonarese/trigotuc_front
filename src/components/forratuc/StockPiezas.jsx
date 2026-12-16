@@ -21,11 +21,13 @@ export const Cuadro = ({ badge, badgeClase = "bg-secondary-subtle text-secondary
   </div>
 );
 
+// Entre un grupo y el siguiente (huevos, alimento bovinos, parrilleros…) va una línea
+// suave (16/12, pedido del usuario): `.stock-grupo + .stock-grupo` en index.css.
 export const Grupo = ({ titulo, children }) => (
-  <>
+  <div className="stock-grupo">
     <div className="text-muted small mb-1">{titulo}</div>
     <div className="d-flex flex-wrap gap-2 mb-2">{children}</div>
-  </>
+  </div>
 );
 
 // Tarjeta de un lugar. Tocarla abre su historial abajo. Sin `onClick` (la de

@@ -304,7 +304,12 @@ const CuentasClientes = ({ selector = null }) => {
       const imp = (d.imputaciones || []).map((i) => i.numero).join(", ");
       return imp ? `${ms} — cancela ${imp}` : ms;
     }
-    if (m.tipo === "presupuesto") return (d.lineas || []).map((l) => l.descripcion).join(" · ");
+    // 16/12, pedido del cliente: con la cantidad (bolsas, maples…) y el precio, como el pollo de la Avícola.
+    if (m.tipo === "presupuesto") {
+      return (d.lineas || []).map((l) => (l.cantidad != null
+        ? `${Number(l.cantidad).toLocaleString("es-AR", { maximumFractionDigits: 2 })} ${l.unidad || ""} ${l.descripcion}${l.precioUnitario != null ? ` × ${pesos(l.precioUnitario)}` : ""}`
+        : l.descripcion)).join(" · ");
+    }
     if (m.empresa === "avicola") {
       return (d.lineas || []).map((l) => (l.clave
         ? `${l.cantidad} ${l.unidad || ""} ${l.descripcion}${l.precioUnitario == null ? " (sin precio)" : ` × ${pesos(l.precioUnitario)}`}`

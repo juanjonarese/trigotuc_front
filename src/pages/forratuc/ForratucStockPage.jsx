@@ -303,7 +303,9 @@ const ForratucStockPage = () => {
 
               {/* Una por depósito de alimento: salen de `alimento.depositos`,
                   así un depósito nuevo aparece solo. Adentro, lo que tiene stock. */}
-              {alimento.depositos.map((d) => {
+              {/* Carbonato al lado de la Cámara Forrajería (16/12, pedido del usuario);
+                  después los demás, en su orden. */}
+              {[...alimento.depositos].sort((a, b) => (b.key === "carbonato") - (a.key === "carbonato")).map((d) => {
                 const conStock = alimento.productos.filter((p) => p.porDeposito[d.key]);
                 // El alimento, por categoría (bovinos, parrilleros…; 2026-11-12):
                 // el back ya los manda ordenados.
