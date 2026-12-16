@@ -63,6 +63,21 @@ const vista = (n) => (n ? -n : 0);
 // El nombre de arriba del papel del resumen.
 const MARCA = { avicola: "TRIGOTUC AVÍCOLA", forratuc: "FORRATUC" };
 
+// Rubros de la cuenta (16/12, pedido del cliente: distinguir pollitos, pollo eviscerado y
+// Forratuc —alimento, huevos y lo demás—; el flete va con su mercadería). Los calcula el
+// back (services/rubrosCuenta.services.js); acá, el color de cada uno.
+const RUBROS = [
+  { key: "pollitos", nombre: "Pollitos", color: "#fde68a" },
+  { key: "pollo", nombre: "Pollo eviscerado", color: "#fecaca" },
+  { key: "forratuc", nombre: "Forratuc", color: "#bbf7d0" },
+];
+const nombreRubro = (k) => RUBROS.find((r) => r.key === k)?.nombre || k;
+const BadgeRubro = ({ rubro }) => (
+  <span className="badge me-1 fw-normal" style={{ background: RUBROS.find((r) => r.key === rubro)?.color, color: "#212529" }}>
+    {nombreRubro(rubro)}
+  </span>
+);
+
 const BadgeEmpresa = ({ clave }) => (
   <span className="badge me-1" style={{ background: colorEmpresa(clave), color: "#212529" }}>
     {nombreEmpresa(clave)}
@@ -117,6 +132,8 @@ const CuentasClientes = ({ selector = null }) => {
 
   // Advertencias de crédito (14/12): llegan aparte, después del listado, para que este cargue rápido.
   const [advertencias, setAdvertencias] = useState({});
+  // Rubro (16/12): el filtro de la cuenta del cliente (el listado muestra solo el saldo).
+  const [rubro, setRubro] = useState("");
   const cargarSaldos = () =>
     obtenerCuentasCorrientesGrupo()
       .then((r) => {
@@ -157,7 +174,7 @@ const CuentasClientes = ({ selector = null }) => {
     setSolapa("movimientos");
     cargarCuenta(id);
   };
-  const cerrarCliente = () => { setClienteSel(null); setCuenta(null); };
+  const cerrarCliente = () => { setClienteSel(null); setCuenta(null); setRubro(""); };
   const refrescar = () => {
     cargarSaldos();
     if (clienteSel) cargarCuenta(clienteSel);
@@ -198,14 +215,27 @@ const CuentasClientes = ({ selector = null }) => {
   const movimientos = useMemo(() => {
     if (!cuenta) return [];
     let saldo = 0;
+    // Con un rubro elegido, sus comprobantes y los cobros que les imputan (el saldo corrido
+    // no se muestra: un cobro "a cuenta" no es de ningún rubro).
     return cuenta.movimientos
       .filter((m) => !empresa || m.empresa === empresa)
+      .filter((m) => !rubro || (m.rubros || []).includes(rubro))
       .map((m) => { saldo = redondear(saldo + m.debe - m.haber); return { ...m, saldo }; });
-  }, [cuenta, empresa]);
+  }, [cuenta, empresa, rubro]);
   const pendientes = useMemo(
-    () => (cuenta ? cuenta.pendientes.filter((p) => !empresa || p.empresa === empresa) : []),
-    [cuenta, empresa]
+    () => (cuenta ? cuenta.pendientes
+      .filter((p) => !empresa || p.empresa === empresa)
+      .filter((p) => !rubro || (p.reparto?.[rubro] || 0) > 0)
+      // Con un rubro, lo pendiente es SU parte (un presupuesto con alimento y pollo se parte).
+      .map((p) => (rubro && p.reparto?.[rubro] < 1 ? { ...p, pendiente: redondear(p.pendiente * p.reparto[rubro]), parcial: true } : p))
+      : []),
+    [cuenta, empresa, rubro]
   );
+  // Lo que debe de cada rubro (en la empresa elegida o en todas) y lo a favor sin aplicar.
+  const deudaRubroCuenta = (key) => Object.entries(cuenta?.porRubroEmpresa || {})
+    .filter(([e]) => !empresa || e === empresa).reduce((a, [, v]) => a + (v[key] || 0), 0);
+  const aFavorSinAplicar = Object.entries(cuenta?.porEmpresa || {})
+    .filter(([e]) => !empresa || e === empresa).reduce((a, [, v]) => a + (v.saldoAFavor || 0), 0);
   const anulados = useMemo(
     () => (cuenta ? cuenta.anulados.filter((m) => !empresa || m.empresa === empresa) : []),
     [cuenta, empresa]
@@ -478,6 +508,18 @@ const CuentasClientes = ({ selector = null }) => {
           </div>
         )}
 
+        {/* Filtro por rubro (16/12): solo en la cuenta del cliente. */}
+        {clienteSel && <div className="d-flex flex-wrap align-items-center gap-1 mb-3">
+          <span className="small text-muted me-1">Rubro:</span>
+          <button className={`btn btn-sm ${rubro === "" ? "btn-dark" : "btn-outline-secondary"}`} onClick={() => setRubro("")}>Todos</button>
+          {RUBROS.map((r) => (
+            <button key={r.key} className={`btn btn-sm ${rubro === r.key ? "btn-dark" : "btn-outline-secondary"}`} onClick={() => setRubro(r.key)}>
+              <span className="d-inline-block rounded-circle me-1" style={{ width: 9, height: 9, background: r.color, border: "1px solid #999" }}></span>
+              {r.nombre}
+            </button>
+          ))}
+        </div>}
+
         {/* ══ LISTADO ══ */}
         {!clienteSel && (
           <div className="card border-0 shadow-sm">
@@ -599,6 +641,33 @@ const CuentasClientes = ({ selector = null }) => {
                 </div>
               </div>
 
+              {/* Lo que debe de cada rubro (16/12). */}
+              <div className="d-flex flex-wrap gap-2 mb-3">
+                {RUBROS.map((r) => {
+                  const d = deudaRubroCuenta(r.key);
+                  return (
+                    <button key={r.key} type="button" onClick={() => setRubro(rubro === r.key ? "" : r.key)}
+                      className={`btn text-start border ${rubro === r.key ? "border-dark border-2" : ""}`}
+                      style={{ background: r.color, minWidth: 170 }}>
+                      <div className="small">{r.nombre}</div>
+                      <div className={`fw-bold ${d > 0.005 ? "text-danger" : "text-muted"}`}>{d > 0.005 ? pesos(vista(d)) : "no debe"}</div>
+                    </button>
+                  );
+                })}
+                {aFavorSinAplicar > 0.005 && (
+                  <div className="border rounded px-3 py-1 bg-light" style={{ minWidth: 170 }}>
+                    <div className="small">A favor sin aplicar</div>
+                    <div className="fw-bold text-success">{pesos(aFavorSinAplicar)}</div>
+                  </div>
+                )}
+              </div>
+              {rubro && (
+                <div className="alert alert-light border py-1 small">
+                  Mostrando solo <strong>{nombreRubro(rubro)}</strong>: sus comprobantes y los cobros que los cancelan.
+                  El saldo de la cuenta es el total; lo de este rubro es el recuadro de arriba.
+                </div>
+              )}
+
               {/* Resumen de cuenta: de lo filtrado, con los movimientos (del período,
                   si se elige) o solo con los comprobantes pendientes; papel o Excel. */}
               <div className="d-flex flex-wrap align-items-end gap-2 mb-3 p-2 bg-light rounded">
@@ -656,7 +725,7 @@ const CuentasClientes = ({ selector = null }) => {
                         <th>Detalle</th>
                         <th className="text-end">Debe</th>
                         <th className="text-end">Haber</th>
-                        <th className="text-end">Saldo</th>
+                        {!rubro && <th className="text-end">Saldo</th>}
                         <th></th>
                       </tr>
                     </thead>
@@ -669,10 +738,13 @@ const CuentasClientes = ({ selector = null }) => {
                             <span className={`badge me-1 ${m.tipo === "cobro" ? "bg-success" : "bg-secondary"}`}>{m.concepto}</span>
                             {m.numero}
                           </td>
-                          <td className="small" style={{ maxWidth: 400 }}>{detalleMovimiento(m)}</td>
+                          <td className="small" style={{ maxWidth: 400 }}>
+                            {(m.rubros || []).map((k) => <BadgeRubro key={k} rubro={k} />)}
+                            {detalleMovimiento(m)}
+                          </td>
                           <td className="text-end">{m.debe ? pesos(m.debe) : ""}</td>
                           <td className="text-end">{m.haber ? pesos(m.haber) : ""}</td>
-                          <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(vista(m.saldo))}</td>
+                          {!rubro && <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(vista(m.saldo))}</td>}
                           <td className="text-end text-nowrap">
                             {puedeImprimir(m) && (
                               <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir" onClick={() => imprimirMovimiento(m)}>
@@ -720,7 +792,10 @@ const CuentasClientes = ({ selector = null }) => {
                         <tr key={`${p.empresa}-${p._id}`}>
                           <td className="text-nowrap">{formatearFechaLocal(p.fecha)}</td>
                           <td><BadgeEmpresa clave={p.empresa} /></td>
-                          <td className="fw-semibold">{p.numero}</td>
+                          <td className="fw-semibold">
+                            {p.numero}
+                            <div>{(p.rubros || []).map((k) => <BadgeRubro key={k} rubro={k} />)}{p.parcial && <span className="small text-muted">(parte de {nombreRubro(rubro)})</span>}</div>
+                          </td>
                           <td className="small text-muted">{p.vencimiento ? formatearFechaLocal(p.vencimiento) : "—"}</td>
                           <td className="text-end">{pesos(p.total)}</td>
                           <td className="text-end">{p.pagado ? pesos(p.pagado) : ""}</td>

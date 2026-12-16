@@ -38,7 +38,7 @@ let _localidades = null;
 export const TOPES_CREDITO = { forratuc: 3000000, avicola: 2000000, total: 4000000 };
 // Plazo de pago por defecto (14/12): 20 días Forratuc, 15 la Avícola (mismo que el back).
 // Por ahora el crédito SOLO ADVIERTE (14/12): mismo interruptor que CREDITO.bloquea del back.
-export const CREDITO_BLOQUEA = false;
+export const CREDITO_BLOQUEA = true; // 16/12: vuelve a bloquear (pide autorización)
 export const PLAZOS_PAGO = { forratuc: 20, avicola: 15 };
 export const pesosTope = (n) => `$ ${Number(n).toLocaleString("es-AR")}`;
 export const cargarLocalidades = async () => {

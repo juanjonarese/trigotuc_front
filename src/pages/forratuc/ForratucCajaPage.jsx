@@ -105,7 +105,7 @@ const billetesInvalidos = (billetes, valores) =>
   });
 
 // ── Abrir mi caja ──────────────────────────────────────────────────────────
-const AbrirCaja = ({ mia, onAbierta }) => {
+const AbrirCaja = ({ mia, onAbierta, onVer }) => {
   const [valores, setValores] = useState(() => valoresDe(mia.inicioPropuesto?.conteo?.filas));
   const [observaciones, setObservaciones] = useState("");
   const [saving, setSaving] = useState(false);
@@ -137,6 +137,19 @@ const AbrirCaja = ({ mia, onAbierta }) => {
   return (
     <div className="card border-0 shadow-sm mb-4">
       <div className="card-body">
+        {/* Se cerró sola a las 12 horas (16/12): falta contar los billetes. */}
+        {mia.cerradaSola && (
+          <div className="alert alert-warning py-2 small d-flex flex-wrap gap-2 align-items-center justify-content-between">
+            <span>
+              <i className="bi bi-clock-history me-1"></i>
+              Tu caja <strong>{mia.cerradaSola.numero}</strong> se cerró sola el {fechaHora(mia.cerradaSola.cerradaEn)}, a las 12 horas de abierta.
+              Completá el conteo de billetes de esa caja.
+            </span>
+            <button className="btn btn-warning btn-sm" onClick={() => onVer(mia.cerradaSola.id)}>
+              <i className="bi bi-pencil me-1"></i>Completar el conteo
+            </button>
+          </div>
+        )}
         <div className="d-flex flex-wrap gap-3 align-items-start">
           <div className="flex-grow-1" style={{ minWidth: 260 }}>
             <h5 className="mb-1"><i className="bi bi-lock me-2 text-secondary"></i>Tu caja está cerrada</h5>
@@ -190,8 +203,8 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
   useEffect(() => { cargarEstado(inicial); }, [inicial]);
 
   const abierta = caja.estado === "abierta";
-  // Cuenta billetes el dueño mientras está abierta; el superadmin, siempre.
-  const editable = esSuper || (abierta && esMia);
+  // Cuenta billetes el dueño mientras está abierta (o si se cerró sola, 16/12); el superadmin, siempre.
+  const editable = esSuper || (esMia && (abierta || caja.cerradaAutomatica));
   const subtotal = (t) => caja.billetes.reduce((a, b) => a + b * (Number(conteos[t]?.[b]) || 0), 0);
   const inicio = subtotal("inicio");
   const cierre = subtotal("cierre");
@@ -293,7 +306,8 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
         <div className="small">
           <span className={`badge ${abierta ? "bg-success" : "bg-secondary"} me-2`}>{abierta ? "ABIERTA" : "CERRADA"}</span>
           <strong>{caja.numero}</strong> · {caja.usuario.nombre} · abierta {fechaHora(caja.abiertaEn)}
-          {!abierta && <> · cerrada {fechaHora(caja.cerradaEn)}{caja.cerradaPor && caja.cerradaPor !== caja.usuario.nombre ? ` por ${caja.cerradaPor}` : ""}</>}
+          {!abierta && <> · cerrada {fechaHora(caja.cerradaEn)}{caja.cerradaAutomatica ? " (sola, a las 12 horas)" : caja.cerradaPor && caja.cerradaPor !== caja.usuario.nombre ? ` por ${caja.cerradaPor}` : ""}</>}
+          {abierta && caja.cierraSolaEn && <span className="text-muted"> · se cierra sola el {fechaHora(caja.cierraSolaEn)}</span>}
           {caja.diferenciaInicio ? (
             <span className="text-danger ms-2">
               <i className="bi bi-exclamation-triangle me-1"></i>
@@ -542,11 +556,11 @@ const ForratucCajaPage = () => {
         {loading && !mia ? (
           <div className="text-center p-4"><div className="spinner-border text-primary" role="status"></div></div>
         ) : vista ? (
-          <RendicionCaja key={vista.id} caja={vista} esSuper={esSuper} esMia={vista.id === mia?.abierta?.id} onCambio={alCambiar} />
+          <RendicionCaja key={vista.id} caja={vista} esSuper={esSuper} esMia={vista.id === mia?.abierta?.id || vista.id === mia?.cerradaSola?.id} onCambio={alCambiar} />
         ) : mia?.abierta ? (
           <RendicionCaja key={mia.abierta.id} caja={mia.abierta} esSuper={esSuper} esMia onCambio={alCambiar} />
         ) : mia ? (
-          <AbrirCaja key={mia.inicioPropuesto?.numero || "primera"} mia={mia} onAbierta={alCambiar} />
+          <AbrirCaja key={mia.inicioPropuesto?.numero || "primera"} mia={mia} onAbierta={alCambiar} onVer={ver} />
         ) : null}
 
         {/* ── Las cajas del período ── */}
