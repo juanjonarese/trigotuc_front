@@ -6,11 +6,13 @@ import { imprimirHtml } from "./imprimirHtml";
  * Orden de carga de pollitos (OCP) impresa (2026-12-02, pedido de administración:
  * "no me da la opción de imprimirla"). Mismo diseño que la orden de carga de
  * Granja (`OrdenCargaDetallePage`), en A4, ORIGINAL y DUPLICADO en la misma hoja.
- * Sin precio: la orden mueve stock, el cobro va aparte.
+ * Desde el 17/12 (pedido del cliente) la del CLIENTE lleva el precio (`orden.precio`,
+ * de su renglón en la cuenta corriente de la Avícola); la del CAMIÓN, nunca.
  * Con la orden pendiente lleva el código de retiro, que es el que se pide al
  * entregar.
  */
 const fmt = (n) => Number(n || 0).toLocaleString("es-AR");
+const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 
 const ESTADOS = { pendiente: "Pendiente", entregada: "Entregada", anulada: "Anulada" };
 
@@ -53,6 +55,7 @@ const copia = (o, etiqueta) => {
       <tr><td>Pollitos BB pedidos</td><td class="der fuerte">${fmt(o.cantidad)}</td></tr>
       ${o.puntoRetiro ? `<tr><td>Retira en</td><td class="der fuerte">${o.puntoRetiro === "incubadora" ? "INCUBADORA" : `FORRAJERÍA${o.viaje?.numero ? ` (camión ${escapeHtml(o.viaje.numero)})` : ""}`}</td></tr>` : ""}
       ${o.cantidadReal != null ? `<tr><td>Pollitos entregados</td><td class="der fuerte">${fmt(o.cantidadReal)}</td></tr>` : ""}
+      ${o.precio && !o.precio.sinPrecio && o.precio.precioUnitario != null ? `<tr><td>Precio por pollito</td><td class="der">${pesos(o.precio.precioUnitario)}</td></tr><tr><td>Total</td><td class="der fuerte">${pesos(o.precio.total)}</td></tr>` : ""}
       ${tandas}
       ${o.estado === "pendiente" && o.codigoRetiro ? `<tr><td>Código de retiro</td><td class="der codigo">${escapeHtml(o.codigoRetiro)}</td></tr>` : ""}
     </table>

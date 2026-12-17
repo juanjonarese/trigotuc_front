@@ -15,7 +15,7 @@ import { formatearFechaLocal, ajustarFechaParaGuardar, obtenerFechaHoy } from ".
 import { formatearNumero } from "../utils/reproductoresUtils";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
-import { imprimirOrdenCargaPollitos, imprimirOrdenCamionPollitos } from "../utils/imprimirOrdenCargaPollitos";
+import { imprimirOrdenCargaPollitos, imprimirOrdenCamionPollitos, imprimirCamionYClientesPollitos } from "../utils/imprimirOrdenCargaPollitos";
 
 const ITEMS_POR_PAGINA = 15;
 
@@ -79,10 +79,11 @@ const OrdenCargaPollitosPage = () => {
     const m = new Map();
     for (const o of ordenes) {
       if (!o.viaje?.numero || o.estado === "anulada") continue;
-      const c = m.get(o.viaje.numero) || { viaje: { ...o.viaje, fechaEmision: o.fechaEmision }, total: 0, entregados: 0, ordenes: 0, pendientes: 0 };
+      const c = m.get(o.viaje.numero) || { viaje: { ...o.viaje, fechaEmision: o.fechaEmision }, total: 0, entregados: 0, ordenes: 0, pendientes: 0, lista: [] };
       c.total += o.cantidad;
       c.entregados += o.cantidadReal ?? 0;
       c.ordenes += 1;
+      c.lista.push(o);
       if (o.estado === "pendiente") c.pendientes += 1;
       m.set(o.viaje.numero, c);
     }
@@ -440,10 +441,15 @@ const OrdenCargaPollitosPage = () => {
                           <td className="text-center">{c.ordenes}{c.pendientes ? <span className="text-muted small"> ({c.pendientes} pend.)</span> : ""}</td>
                           <td className="text-end fw-bold fs-6">{formatearNumero(c.total)}</td>
                           <td className="text-end">{c.entregados ? formatearNumero(c.entregados) : "-"}</td>
-                          <td className="text-end">
-                            <button className="btn btn-sm btn-outline-primary" title="Imprimir la orden del camión (solo el total)"
+                          <td className="text-end text-nowrap">
+                            <button className="btn btn-sm btn-outline-primary" title="Imprimir la orden del camión (solo el total, sin precio)"
                               onClick={() => imprimirOrdenCamionPollitos(c.viaje, c.total)}>
                               <i className="bi bi-printer"></i>
+                            </button>
+                            {/* 17/12: todo junto — la del camión (sin precio) + la de cada cliente (con precio) */}
+                            <button className="btn btn-sm btn-primary ms-1" title="Imprimir todas: la del camión y la de cada cliente"
+                              onClick={() => imprimirCamionYClientesPollitos(c.viaje, c.total, [...c.lista].reverse())}>
+                              <i className="bi bi-printer me-1"></i>Todas
                             </button>
                           </td>
                         </tr>
