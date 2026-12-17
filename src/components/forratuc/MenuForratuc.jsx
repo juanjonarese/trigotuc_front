@@ -12,6 +12,8 @@ const ITEMS = [
   { ruta: "/forratuc/stock", icono: "bi-boxes", texto: "Stock", permiso: "forratuc.stock" },
   { ruta: "/forratuc/mostrador", icono: "bi-receipt", texto: "Presupuestos", permiso: "forratuc.presupuestos" },
   { ruta: "/forratuc/caja", icono: "bi-cash-stack", texto: "Caja", permiso: "forratuc.caja" },
+  // Rendición de pollitos (2026-12-17): otra caja, la de lo que se cobra al entregar pollitos.
+  { ruta: "/forratuc/rendicion-pollitos", icono: "bi-egg-fried", texto: "Rendición de pollitos", permiso: "forratuc.rendicion-pollitos" },
   // Pedidos a Producción (2026-11-20): pedir, recibir (ahí se mueve el stock). Liberado al admin el 20/11.
   { ruta: "/forratuc/pedidos-produccion", icono: "bi-cart-check", texto: "Pedidos a Producción", permiso: "forratuc.pedidos-produccion" },
   // Órdenes de carga de alimento (2026-11-30, en desarrollo: solo superadmin).

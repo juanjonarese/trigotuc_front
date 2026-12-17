@@ -777,6 +777,30 @@ export const guardarConteoCajaForratuc = (id, data) => pedirCaja(`/${id}`, { met
 export const cerrarCajaForratuc = (id, data) => pedirCaja(`/${id}/cerrar`, { method: "POST", body: data });
 export const reabrirCajaForratuc = (id) => pedirCaja(`/${id}/reabrir`, { method: "POST" });
 
+// ── Rendición de pollitos (2026-12-17): otra caja por usuario, la de lo que se
+// cobra al entregar pollitos. Mismas respuestas que la caja de Forratuc; los cobros
+// son RCA- de la cuenta corriente de la Avícola.
+const pedirCajaPollitos = async (ruta = "", { method = "GET", body } = {}) => {
+  const response = await fetch(`${API_URL}/caja-pollitos${ruta}`, {
+    method, headers: getAuthHeaders(), ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return handleResponse(response);
+};
+export const obtenerMiCajaPollitos = () => pedirCajaPollitos("/mia");
+export const abrirCajaPollitos = (data) => pedirCajaPollitos("/abrir", { method: "POST", body: data });
+export const obtenerCajaPollitos = (id) => pedirCajaPollitos(`/${id}`);
+export const listarCajasPollitos = (filtros = {}) =>
+  pedirCajaPollitos(`?${new URLSearchParams(Object.entries(filtros).filter(([, v]) => v))}`);
+export const guardarConteoCajaPollitos = (id, data) => pedirCajaPollitos(`/${id}`, { method: "PUT", body: data });
+export const cerrarCajaPollitos = (id, data) => pedirCajaPollitos(`/${id}/cerrar`, { method: "POST", body: data });
+export const reabrirCajaPollitos = (id) => pedirCajaPollitos(`/${id}/reabrir`, { method: "POST" });
+// { ordenes: [{ comprobante, numero, cliente, pollitos, precioUnitario, total, pagado, pendiente, sinPrecio }], medios }
+export const obtenerPorCobrarPollitos = (dias) => pedirCajaPollitos(`/por-cobrar${dias ? `?dias=${dias}` : ""}`);
+// { comprobante, pagos: [{ medio, importe, operacion }], observaciones } → { cobro, caja }
+export const cobrarOrdenPollitos = (data) => pedirCajaPollitos("/cobrar", { method: "POST", body: data });
+export const anularCobroRendicionPollitos = (id, motivo) =>
+  pedirCajaPollitos(`/cobros/${id}/anular`, { method: "POST", body: { motivo } });
+
 // Borra una salida de mostrador (devuelve el stock a la cámara).
 export const eliminarSalidaMostrador = async (id) => {
   const response = await fetch(`${API_URL}/ventas-mostrador/${id}`, {

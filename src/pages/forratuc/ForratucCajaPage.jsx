@@ -12,6 +12,26 @@ import {
 } from "../../services/api";
 
 /**
+ * La pantalla sirve para las dos cajas por usuario (17/12): la de Forratuc y la
+ * RENDICIÓN DE POLLITOS (`pages/forratuc/RendicionPollitosPage.jsx`). Cambia la
+ * configuración: `api` (mia, abrir, obtener, listar, guardar, cerrar, reabrir),
+ * `titulo`, `icono`, `permisoTodas`, `sinVentas` (solo cobros: sin "vendido",
+ * sin productos vendidos ni cuenta corriente), `tituloPapel`, y dos piezas extra:
+ * `Arriba` ({ mia, alCambiar }) y `DetalleCaja` ({ caja, esMia, esSuper, onCaja }).
+ */
+const CONFIG_FORRATUC = {
+  titulo: "Caja",
+  icono: "bi-cash-stack",
+  permisoTodas: "forratuc.caja.todas",
+  textoAbierta: "Ya podés vender y cobrar.",
+  textoCerrada: "Para vender o cobrar tenés que abrirla.",
+  api: {
+    mia: obtenerMiCajaForratuc, abrir: abrirCajaForratuc, obtener: obtenerCajaForratuc, listar: listarCajasForratuc,
+    guardar: guardarConteoCajaForratuc, cerrar: cerrarCajaForratuc, reabrir: reabrirCajaForratuc,
+  },
+};
+
+/**
  * Caja de Forratuc POR USUARIO, con apertura y cierre (2026-11-20, pedido del
  * usuario: "que haya apertura y cierre de caja, y que cada uno tenga su caja";
  * hoy Salvador y Lourdes). Hasta el 19/11 era una planilla por día.
@@ -105,7 +125,7 @@ const billetesInvalidos = (billetes, valores) =>
   });
 
 // ── Abrir mi caja ──────────────────────────────────────────────────────────
-const AbrirCaja = ({ mia, onAbierta, onVer }) => {
+const AbrirCaja = ({ mia, onAbierta, onVer, config }) => {
   const [valores, setValores] = useState(() => valoresDe(mia.inicioPropuesto?.conteo?.filas));
   const [observaciones, setObservaciones] = useState("");
   const [saving, setSaving] = useState(false);
@@ -124,8 +144,8 @@ const AbrirCaja = ({ mia, onAbierta, onVer }) => {
     if (!isConfirmed) return;
     setSaving(true);
     try {
-      await abrirCajaForratuc({ conteos: { inicio: listaDe(mia.billetes, valores) }, observaciones: observaciones.trim() });
-      Swal.fire({ icon: "success", title: "Caja abierta", text: "Ya podés vender y cobrar.", timer: 1500, showConfirmButton: false });
+      await config.api.abrir({ conteos: { inicio: listaDe(mia.billetes, valores) }, observaciones: observaciones.trim() });
+      Swal.fire({ icon: "success", title: "Caja abierta", text: config.textoAbierta, timer: 1500, showConfirmButton: false });
       onAbierta();
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo abrir la caja.", "error");
@@ -154,7 +174,7 @@ const AbrirCaja = ({ mia, onAbierta, onVer }) => {
           <div className="flex-grow-1" style={{ minWidth: 260 }}>
             <h5 className="mb-1"><i className="bi bi-lock me-2 text-secondary"></i>Tu caja está cerrada</h5>
             <p className="text-muted small mb-3">
-              Para vender o cobrar tenés que abrirla. Contá los billetes con los que arrancás.
+              {config.textoCerrada} Contá los billetes con los que arrancás.
               {mia.inicioPropuesto
                 ? <> Te propongo lo que dejaste al cerrar la <strong>{mia.inicioPropuesto.numero}</strong> ({pesos(propuesto)}).</>
                 : <> Es tu primera caja: cargá lo que tenés.</>}
@@ -185,7 +205,8 @@ const AbrirCaja = ({ mia, onAbierta, onVer }) => {
 };
 
 // ── La rendición de una caja (la mía abierta, o una de la lista) ────────────
-const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
+const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio, config }) => {
+  const { sinVentas, DetalleCaja } = config;
   const [caja, setCaja] = useState(inicial);
   const [conteos, setConteos] = useState({});
   const [gastos, setGastos] = useState([]);
@@ -238,7 +259,7 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
     if (!validar()) return;
     setSaving(true);
     try {
-      cargarEstado(await guardarConteoCajaForratuc(caja.id, datos()));
+      cargarEstado(await config.api.guardar(caja.id, datos()));
       Swal.fire({ icon: "success", title: "Conteo guardado", timer: 1200, showConfirmButton: false });
       onCambio?.();
     } catch (err) {
@@ -263,14 +284,14 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
     if (!isConfirmed) return;
     setSaving(true);
     try {
-      const c = await cerrarCajaForratuc(caja.id, datos());
+      const c = await config.api.cerrar(caja.id, datos());
       cargarEstado(c);
       onCambio?.(c);
       const { isConfirmed: imprimirYa } = await Swal.fire({
         icon: "success", title: "Caja cerrada", text: "¿Imprimís la rendición para entregar con la plata?",
         showCancelButton: true, confirmButtonText: "Imprimir", cancelButtonText: "Ahora no",
       });
-      if (imprimirYa) imprimirCierreCajaForratuc(c, { operador: c.usuario.nombre || "" });
+      if (imprimirYa) imprimirCierreCajaForratuc(c, { operador: c.usuario.nombre || "", titulo: config.tituloPapel, sinVentas });
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo cerrar.", "error");
     } finally {
@@ -286,7 +307,7 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
     });
     if (!isConfirmed) return;
     try {
-      const c = await reabrirCajaForratuc(caja.id);
+      const c = await config.api.reabrir(caja.id);
       cargarEstado(c);
       onCambio?.(c);
     } catch (err) {
@@ -296,7 +317,7 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
 
   const imprimir = (modo = "resumen") => {
     if (sinGuardar) return Swal.fire("Falta guardar", "Guardá el conteo antes de imprimir.", "warning");
-    imprimirCierreCajaForratuc(caja, { operador: caja.usuario.nombre || "", modo });
+    imprimirCierreCajaForratuc(caja, { operador: caja.usuario.nombre || "", modo, titulo: config.tituloPapel, sinVentas });
   };
 
   return (
@@ -345,18 +366,23 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
             <ul className="dropdown-menu dropdown-menu-end">
               <li>
                 <button className="dropdown-item" onClick={() => imprimir("completa")}>
-                  <i className="bi bi-list-ul me-2"></i>Planilla completa (ventas, cheques y comprobantes)
+                  <i className="bi bi-list-ul me-2"></i>{sinVentas ? "Planilla completa (con los cobros uno por uno)" : "Planilla completa (ventas, cheques y comprobantes)"}
                 </button>
               </li>
+              {!sinVentas && (
               <li>
                 <button className="dropdown-item" onClick={() => imprimirProductosVendidosForratuc(caja, { operador: caja.usuario.nombre || "" })}>
                   <i className="bi bi-box-seam me-2"></i>Productos vendidos (cantidad y $)
                 </button>
               </li>
+              )}
             </ul>
           </div>
         </div>
       </div>
+
+      {/* Lo propio de cada caja (17/12): en la de pollitos, los cobros de esta caja. */}
+      {DetalleCaja && <DetalleCaja caja={caja} esMia={esMia} esSuper={esSuper} onCaja={(c) => { cargarEstado(c); onCambio?.(); }} />}
 
       {/* ── Billetes ── */}
       <div className="row g-3 mb-3">
@@ -381,8 +407,14 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
             <table className="table table-sm mb-0">
               <tbody>
                 <Fila texto="Caja inicio" importe={inicio} />
-                <Fila texto="+ Vendido en efectivo" importe={caja.medios.efectivo.ventas} />
-                {caja.medios.efectivo.cobranza > 0 && <Fila texto="+ Cobranza en efectivo" importe={caja.medios.efectivo.cobranza} />}
+                {sinVentas ? (
+                  <Fila texto="+ Cobrado en efectivo" importe={caja.medios.efectivo.cobranza} />
+                ) : (
+                  <>
+                    <Fila texto="+ Vendido en efectivo" importe={caja.medios.efectivo.ventas} />
+                    {caja.medios.efectivo.cobranza > 0 && <Fila texto="+ Cobranza en efectivo" importe={caja.medios.efectivo.cobranza} />}
+                  </>
+                )}
                 <Fila texto="− Gastos de caja" importe={totalGastos} />
                 <Fila texto="− Caja para el día siguiente" importe={cierre} />
                 <Fila texto="A rendir" importe={aRendir} fuerte />
@@ -396,8 +428,14 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
               </tbody>
             </table>
             <div className="card-footer bg-white small text-muted">
-              {caja.detalle.filter((d) => !d.anulado).length} comprobantes · ventas {pesos(caja.totalVentas)}
-              {caja.totalCobranza > 0 && <> · cobranza {pesos(caja.totalCobranza)}</>}
+              {sinVentas ? (
+                <>{caja.detalle.filter((d) => !d.anulado).length} cobros · {pesos(caja.totalCobranza)}</>
+              ) : (
+                <>
+                  {caja.detalle.filter((d) => !d.anulado).length} comprobantes · ventas {pesos(caja.totalVentas)}
+                  {caja.totalCobranza > 0 && <> · cobranza {pesos(caja.totalCobranza)}</>}
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -444,18 +482,18 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
           </div>
 
           <div className="card border-0 shadow-sm">
-            <div className="card-header bg-white fw-semibold">Mercado Pago y cuenta corriente</div>
+            <div className="card-header bg-white fw-semibold">{sinVentas ? "Mercado Pago y transferencias" : "Mercado Pago y cuenta corriente"}</div>
             <table className="table table-sm mb-0">
               <tbody>
-                <Fila texto="Vendido por Mercado Pago" importe={caja.medios.mercadoPago.ventas} />
-                {caja.medios.mercadoPago.cobranza > 0 && <Fila texto="Cobranza por Mercado Pago" importe={caja.medios.mercadoPago.cobranza} />}
+                {!sinVentas && <Fila texto="Vendido por Mercado Pago" importe={caja.medios.mercadoPago.ventas} />}
+                {(sinVentas || caja.medios.mercadoPago.cobranza > 0) && <Fila texto={sinVentas ? "Cobrado por Mercado Pago" : "Cobranza por Mercado Pago"} importe={caja.medios.mercadoPago.cobranza} />}
                 <Fila texto="Total Mercado Pago" importe={caja.medios.mercadoPago.total}
                   nota={`${caja.ticketsMP.length} ${caja.ticketsMP.length === 1 ? "ticket" : "tickets"} para rendir`} fuerte />
                 {(caja.otrosPorMedio || []).map((m) => (
                   <Fila key={m.medio} texto={`Cobrado con ${m.etiqueta.toLowerCase()}`} importe={m.importe}
                     nota={["cheque", "echeq"].includes(m.medio) ? "se rinde el cheque, no la plata" : undefined} />
                 ))}
-                <Fila texto="Cuenta corriente (no entra plata)" importe={caja.cuentaCorriente} />
+                {!sinVentas && <Fila texto="Cuenta corriente (no entra plata)" importe={caja.cuentaCorriente} />}
               </tbody>
             </table>
             {(caja.cheques || []).length > 0 && (
@@ -489,11 +527,12 @@ const RendicionCaja = ({ caja: inicial, esSuper, esMia, onCambio }) => {
 };
 
 // ── La página ──────────────────────────────────────────────────────────────
-const ForratucCajaPage = () => {
+export const CajaPorUsuarioPage = ({ config }) => {
   const navigate = useNavigate();
+  const { api, Arriba, sinVentas } = config;
   // Permisos (30/11): ver y manejar las cajas de todos. Reabrir sigue siendo
   // solo del superadmin (el back lo corta).
-  const esSuper = tienePermiso("forratuc.caja.todas");
+  const esSuper = tienePermiso(config.permisoTodas);
   const [mia, setMia] = useState(null);
   const [vista, setVista] = useState(null); // null = mi caja; si no, la caja de la lista que se está mirando
   const [cajas, setCajas] = useState([]);
@@ -504,29 +543,29 @@ const ForratucCajaPage = () => {
 
   const cargarMia = useCallback(async () => {
     try {
-      setMia(await obtenerMiCajaForratuc());
+      setMia(await api.mia());
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo leer tu caja.", "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [api]);
   const cargarCajas = useCallback(async () => {
     try {
-      const lista = await listarCajasForratuc(filtros);
+      const lista = await api.listar(filtros);
       setCajas(lista);
       setUsuariosVistos((u) => ({ ...u, ...Object.fromEntries(lista.map((c) => [c.usuario.id, c.usuario.nombre])) }));
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudieron listar las cajas.", "error");
     }
-  }, [filtros]);
+  }, [filtros, api]);
   useEffect(() => { cargarMia(); }, [cargarMia]);
   useEffect(() => { cargarCajas(); }, [cargarCajas]);
 
   const ver = async (id) => {
     if (mia?.abierta?.id === id) return setVista(null);
     try {
-      setVista(await obtenerCajaForratuc(id));
+      setVista(await api.obtener(id));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo abrir la caja.", "error");
@@ -543,8 +582,8 @@ const ForratucCajaPage = () => {
             <button className="btn btn-outline-secondary btn-sm me-2 align-middle" onClick={() => navigate("/forratuc")}>
               <i className="bi bi-arrow-left"></i>
             </button>
-            <i className="bi bi-cash-stack me-2 text-success"></i>
-            Caja
+            <i className={`bi ${config.icono} me-2 text-success`}></i>
+            {config.titulo}
           </h1>
           {vista && (
             <button className="btn btn-outline-primary btn-sm" onClick={() => setVista(null)}>
@@ -553,14 +592,16 @@ const ForratucCajaPage = () => {
           )}
         </div>
 
+        {Arriba && mia && !vista && <Arriba mia={mia} alCambiar={alCambiar} />}
+
         {loading && !mia ? (
           <div className="text-center p-4"><div className="spinner-border text-primary" role="status"></div></div>
         ) : vista ? (
-          <RendicionCaja key={vista.id} caja={vista} esSuper={esSuper} esMia={vista.id === mia?.abierta?.id || vista.id === mia?.cerradaSola?.id} onCambio={alCambiar} />
+          <RendicionCaja key={vista.id} caja={vista} esSuper={esSuper} esMia={vista.id === mia?.abierta?.id || vista.id === mia?.cerradaSola?.id} onCambio={alCambiar} config={config} />
         ) : mia?.abierta ? (
-          <RendicionCaja key={mia.abierta.id} caja={mia.abierta} esSuper={esSuper} esMia onCambio={alCambiar} />
+          <RendicionCaja key={mia.abierta.id} caja={mia.abierta} esSuper={esSuper} esMia onCambio={alCambiar} config={config} />
         ) : mia ? (
-          <AbrirCaja key={mia.inicioPropuesto?.numero || "primera"} mia={mia} onAbierta={alCambiar} onVer={ver} />
+          <AbrirCaja key={mia.inicioPropuesto?.numero || "primera"} mia={mia} onAbierta={alCambiar} onVer={ver} config={config} />
         ) : null}
 
         {/* ── Las cajas del período ── */}
@@ -590,7 +631,7 @@ const ForratucCajaPage = () => {
                   {esSuper && <th>Usuario</th>}
                   <th>Abierta</th>
                   <th>Cerrada</th>
-                  <th className="text-end">Ventas</th>
+                  <th className="text-end">{sinVentas ? "Cobrado" : "Ventas"}</th>
                   <th className="text-end">Efectivo</th>
                   <th className="text-end">Mercado Pago</th>
                   <th className="text-end">A rendir</th>
@@ -610,7 +651,7 @@ const ForratucCajaPage = () => {
                     {esSuper && <td>{c.usuario.nombre}</td>}
                     <td className="text-nowrap small">{fechaHora(c.abiertaEn)}</td>
                     <td className="text-nowrap small">{fechaHora(c.cerradaEn)}</td>
-                    <td className="text-end text-nowrap">{pesos(c.totalVentas)}</td>
+                    <td className="text-end text-nowrap">{pesos(sinVentas ? c.totalCobranza : c.totalVentas)}</td>
                     <td className="text-end text-nowrap">{pesos(c.efectivo)}</td>
                     <td className="text-end text-nowrap">{pesos(c.mercadoPago)}</td>
                     <td className="text-end text-nowrap">{pesos(c.aRendir)}</td>
@@ -626,5 +667,7 @@ const ForratucCajaPage = () => {
     </Layout>
   );
 };
+
+const ForratucCajaPage = () => <CajaPorUsuarioPage config={CONFIG_FORRATUC} />;
 
 export default ForratucCajaPage;

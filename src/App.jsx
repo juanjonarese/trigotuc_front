@@ -64,6 +64,7 @@ const ForratucPedidosProduccionPage = lazyConRecarga(() => import("./pages/forra
 const ForratucOrdenesCargaPage = lazyConRecarga(() => import("./pages/forratuc/ForratucOrdenesCargaPage"));
 const ForratucListasPreciosPage = lazyConRecarga(() => import("./pages/forratuc/ForratucListasPreciosPage"));
 const ForratucCajaPage = lazyConRecarga(() => import("./pages/forratuc/ForratucCajaPage"));
+const RendicionPollitosPage = lazyConRecarga(() => import("./pages/forratuc/RendicionPollitosPage"));
 const AvicolaProductosPage = lazyConRecarga(() => import("./pages/AvicolaProductosPage"));
 const CuentasCorrientesGrupoPage = lazyConRecarga(() => import("./pages/CuentasCorrientesGrupoPage"));
 const AvicolaListasPreciosPage = lazyConRecarga(() => import("./pages/AvicolaListasPreciosPage"));
@@ -119,6 +120,7 @@ function App() {
         {/* Observaciones del cliente (2026-10-29) */}
         <Route path="/forratuc/listas-precios" element={<ProtectedRoute><ForratucListasPreciosPage /></ProtectedRoute>} />
         <Route path="/forratuc/caja" element={<ProtectedRoute><ForratucCajaPage /></ProtectedRoute>} />
+        <Route path="/forratuc/rendicion-pollitos" element={<ProtectedRoute><RendicionPollitosPage /></ProtectedRoute>} />
 
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         {/* Productos de la avícola (2026-11-04): los administra ella; los vende Forratuc. */}

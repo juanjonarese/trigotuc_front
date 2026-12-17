@@ -596,7 +596,8 @@ const tablaConteo = (titulo, conteo, contado) => `
 //   · "completa": además ventas por rubro, cobranza, los tickets de Mercado
 //     Pago, transferencias y cheques, cuenta corriente y el detalle de
 //     comprobantes.
-export const imprimirCierreCajaForratuc = (caja, { operador = "", modo = "resumen" } = {}) => {
+// `titulo` y `sinVentas` (17/12): la misma planilla para la Rendición de pollitos (solo cobros).
+export const imprimirCierreCajaForratuc = (caja, { operador = "", modo = "resumen", titulo = "RENDICIÓN Y CIERRE DE CAJA", sinVentas = false } = {}) => {
   const completa = modo === "completa";
   const contado = caja.guardado;
   const fila = (texto, importe, extra = "") =>
@@ -613,7 +614,7 @@ export const imprimirCierreCajaForratuc = (caja, { operador = "", modo = "resume
     <header>
       <div>
         <div class="marca">${escapeHtml(EMISOR.razonSocial)}</div>
-        <div class="titulo">RENDICIÓN Y CIERRE DE CAJA</div>
+        <div class="titulo">${escapeHtml(titulo)}</div>
       </div>
       <div class="datos">
         ${caja.numero ? `<div><strong>Caja:</strong> ${escapeHtml(caja.numero)}${caja.estado === "abierta" ? " (abierta)" : ""}</div>` : ""}
@@ -630,7 +631,7 @@ export const imprimirCierreCajaForratuc = (caja, { operador = "", modo = "resume
         .join("")}
     </div>
 
-    ${completa ? `<h2>VENTAS</h2>
+    ${completa && !sinVentas ? `<h2>VENTAS</h2>
     <table class="resumen">
       ${caja.ventas.map((v) => fila(escapeHtml(v.etiqueta), v.importe)).join("")}
       <tfoot>${fila("Total ventas", caja.totalVentas)}</tfoot>
@@ -644,8 +645,8 @@ export const imprimirCierreCajaForratuc = (caja, { operador = "", modo = "resume
     <h2>RENDICIÓN DEL EFECTIVO</h2>
     <table class="resumen">
       ${fila("Caja inicio", caja.conteos.inicio.total)}
-      ${fila("+ Vendido en efectivo", caja.medios.efectivo.ventas)}
-      ${caja.medios.efectivo.cobranza ? fila("+ Cobranza en efectivo", caja.medios.efectivo.cobranza) : ""}
+      ${sinVentas ? fila("+ Cobrado en efectivo", caja.medios.efectivo.cobranza) : fila("+ Vendido en efectivo", caja.medios.efectivo.ventas)}
+      ${!sinVentas && caja.medios.efectivo.cobranza ? fila("+ Cobranza en efectivo", caja.medios.efectivo.cobranza) : ""}
       ${!completa && (caja.gastos || []).length
         ? caja.gastos.map((g) => fila(`− Gasto: ${escapeHtml(g.concepto)}`, g.importe)).join("")
         : fila("− Gastos de caja", caja.totalGastos || 0)}
@@ -665,8 +666,8 @@ export const imprimirCierreCajaForratuc = (caja, { operador = "", modo = "resume
 
     <h2>RENDICIÓN DE MERCADO PAGO</h2>
     <table class="resumen">
-      ${fila("Vendido por Mercado Pago", caja.medios.mercadoPago.ventas)}
-      ${caja.medios.mercadoPago.cobranza ? fila("Cobranza por Mercado Pago", caja.medios.mercadoPago.cobranza) : ""}
+      ${sinVentas ? "" : fila("Vendido por Mercado Pago", caja.medios.mercadoPago.ventas)}
+      ${sinVentas || caja.medios.mercadoPago.cobranza ? fila(sinVentas ? "Cobrado por Mercado Pago" : "Cobranza por Mercado Pago", caja.medios.mercadoPago.cobranza) : ""}
       <tfoot>${fila("Total Mercado Pago", caja.medios.mercadoPago.total)}</tfoot>
     </table>
     ${completa && (caja.ticketsMP || []).length
@@ -689,7 +690,7 @@ export const imprimirCierreCajaForratuc = (caja, { operador = "", modo = "resume
             .join("")}</tbody>
         </table>`
       : ""}
-    ${completa ? `<table class="resumen" style="margin-top:1.5mm">${fila("Cuenta corriente (no entra plata)", caja.cuentaCorriente)}</table>` : ""}
+    ${completa && !sinVentas ? `<table class="resumen" style="margin-top:1.5mm">${fila("Cuenta corriente (no entra plata)", caja.cuentaCorriente)}</table>` : ""}
 
     ${completa ? `<h2>DETALLE DE COMPROBANTES</h2>
     <table>
