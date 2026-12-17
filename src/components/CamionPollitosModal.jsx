@@ -170,7 +170,7 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                   )}
                 </div>
                 <div className="modal-footer">
-                  <span className="me-auto small">En el camión: <strong>{fmt(total)}</strong>{totalIncub ? <> · incubadora {fmt(totalIncub)}</> : ""}</span>
+                  <span className="me-auto small" title="Si la carga ya nació, las órdenes de la forrajería quedan entregadas y se descuenta el stock">En el camión: <strong>{fmt(total)}</strong>{totalIncub ? <> · incubadora {fmt(totalIncub)}</> : ""}</span>
                   <button type="button" className="btn btn-secondary" onClick={onCerrar} disabled={saving}>Cancelar</button>
                   <button type="submit" className="btn btn-success" disabled={saving || elegidas.length === 0}>
                     {saving ? "Emitiendo…" : `Emitir ${elegidas.length} orden${elegidas.length === 1 ? "" : "es"}`}
@@ -185,6 +185,9 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                       ? <>Camión <strong>{hecho.viaje.numero}</strong>: {fmt(hecho.total)} pollitos a la forrajería.</>
                       : <>Sin camión: todos retiran en la incubadora.</>}
                     {hecho.totalIncubadora > 0 && <> Retiran en la incubadora: {fmt(hecho.totalIncubadora)}.</>}
+                    {hecho.entregadas > 0
+                      ? <div className="mt-1">Las de la forrajería quedaron <strong>entregadas</strong>: los pollitos ya se descontaron del stock.</div>
+                      : hecho.viaje && <div className="mt-1">La carga todavía no nació: las órdenes quedan pendientes y se entregan cuando nazcan.</div>}
                   </div>
                   <ul className="list-group small mb-3">
                     {hecho.ordenes.map((o) => (
@@ -193,7 +196,8 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                           {o.numero} · {nombre(o.cliente)}{" "}
                           {o.puntoRetiro === "incubadora"
                             ? <span className="badge bg-secondary">retira en la incubadora</span>
-                            : <span className="badge bg-primary">en el camión</span>}
+                            : <span className="badge bg-primary">en el camión</span>}{" "}
+                          {o.estado === "entregada" && <span className="badge bg-success">entregada</span>}
                         </span>
                         <span>{fmt(o.cantidad)} · código <strong>{o.codigoRetiro}</strong></span>
                       </li>

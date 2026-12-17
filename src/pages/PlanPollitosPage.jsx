@@ -583,9 +583,10 @@ const CargaModal = ({ fila, destinos, clientes, onCerrar, onEmitir, onEnviarGran
                 </div>
               )}
 
-              {/* Camión (2026-12-06, en desarrollo: solo superadmin): las órdenes de
-                  varios clientes de esta carga juntas, desde el pase a nacedora. */}
-              {esSuperadmin() && fila.pasoANacedora && onCamion &&
+              {/* Camión (2026-12-06; liberado el 17/12): las órdenes de varios clientes
+                  de esta carga juntas, desde el pase a nacedora. Los de la forrajería
+                  quedan entregados al emitir (se descuenta el stock). */}
+              {fila.pasoANacedora && onCamion &&
                 fila.lineas.some((l) => l.destino === "cliente" && !l.orden && !l.proyectada && l.estado === "reservada") && (
                 <div className="d-flex justify-content-end mb-2">
                   <button type="button" className="btn btn-success btn-sm" onClick={() => onCamion(fila)}>
