@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import Swal from "sweetalert2";
+import { escapeHtml } from "../utils/escapeHtml";
 import { emitirCamionPollitos } from "../services/api";
 import { imprimirOrdenesCargaPollitos, imprimirOrdenCamionPollitos, imprimirCamionYClientesPollitos } from "../utils/imprimirOrdenCargaPollitos";
 import { normalizarWhatsapp } from "../utils/whatsappUtils";
@@ -55,16 +56,28 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
   const falta = meta - total;
   const alternar = (id) => setElegidas((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]));
 
-  const emitir = async () => {
+  const emitir = async (confirmarFaltante = false) => {
     setSaving(true);
     try {
       // En el orden de la lista.
       const reservas = candidatas.filter((l) => elegidas.includes(l._id)).map((l) => l._id);
       const retiroIncubadora = reservas.filter((id) => esIncub(id));
-      const r = await emitirCamionPollitos({ reservas, retiroIncubadora, ...(hayCamion ? datos : {}) });
+      const r = await emitirCamionPollitos({ reservas, retiroIncubadora, ...(hayCamion ? datos : {}), ...(confirmarFaltante ? { confirmarFaltante: true } : {}) });
       setHecho(r);
       onEmitido?.();
     } catch (err) {
+      // No alcanza el stock (17/12, pedido del usuario: "que salga el mensaje pero que les
+      // permita emitir"): se avisa y se puede emitir igual; las que no entran quedan pendientes.
+      if (err.codigo === "falta_stock") {
+        setSaving(false);
+        const { isConfirmed } = await Swal.fire({
+          icon: "warning", title: "No alcanza el stock",
+          html: `${escapeHtml(err.message)}<br><br>Si emitís igual, se emiten todas las órdenes y se entregan las de la forrajería mientras alcance el stock. <b>Las que no entran quedan pendientes</b>: después se entregan o se corrigen en Órdenes de carga.`,
+          showCancelButton: true, confirmButtonText: "Emitir igual", cancelButtonText: "Volver a revisar",
+        });
+        if (isConfirmed) return emitir(true);
+        return;
+      }
       Swal.fire("No se pudo emitir", err.message, "warning");
     } finally {
       setSaving(false);
@@ -87,7 +100,7 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
             </div>
 
             {!hecho ? (
-              <form onSubmit={(e) => { e.preventDefault(); emitir(); }}>
+              <form onSubmit={(e) => { e.preventDefault(); emitir(false); }}>
                 <div className="modal-body">
                   <div className="small text-muted mb-2">
                     Nacimiento {formatearFechaLocal(fila.fechaNacimiento)}
@@ -185,6 +198,12 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                       ? <>Camión <strong>{hecho.viaje.numero}</strong>: {fmt(hecho.total)} pollitos a la forrajería.</>
                       : <>Sin camión: todos retiran en la incubadora.</>}
                     {hecho.totalIncubadora > 0 && <> Retiran en la incubadora: {fmt(hecho.totalIncubadora)}.</>}
+                    {hecho.sinEntregar?.length > 0 && (
+                      <div className="mt-1 text-danger">
+                        <i className="bi bi-exclamation-triangle me-1"></i>
+                        No alcanzó el stock: <strong>{hecho.sinEntregar.join(", ")}</strong> quedaron pendientes (se entregan o se corrigen en Órdenes de carga).
+                      </div>
+                    )}
                     {hecho.entregadas > 0
                       ? <div className="mt-1">Las de la forrajería quedaron <strong>entregadas</strong>: los pollitos ya se descontaron del stock.</div>
                       : hecho.viaje && <div className="mt-1">La carga todavía no nació: las órdenes quedan pendientes y se entregan cuando nazcan.</div>}

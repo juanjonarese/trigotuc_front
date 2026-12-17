@@ -1,0 +1,9 @@
+/*
+ * Los avisos (SweetAlert2) SIEMPRE adelante (2026-12-17). Varias ventanas propias
+ * (el camión de pollitos y otras que se abren encima de otro modal) usan z-index
+ * 1065–1080, más que el del aviso (1060): el error quedaba TAPADO detrás de la
+ * ventana y, como el aviso bloquea la pantalla, la PC parecía colgada.
+ */
+.swal2-container {
+  z-index: 3000 !important;
+}
