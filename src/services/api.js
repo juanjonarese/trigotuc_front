@@ -24,6 +24,8 @@ const handleResponse = async (response, shouldRedirectOn401 = true) => {
     if (data.codigo) {
       error.codigo = data.codigo;
       error.autorizacion = data.autorizacion;
+      // "lista_avicola_cambio" (2026-12-18): la lista vigente del cliente.
+      error.listaPrecioAvicola = data.listaPrecioAvicola;
     }
     throw error;
   }

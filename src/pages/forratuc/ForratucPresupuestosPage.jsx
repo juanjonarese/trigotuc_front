@@ -788,11 +788,30 @@ const ForratucPresupuestosPage = () => {
       });
     } catch (err) {
       setSaving(false);
+      if (err.codigo === "lista_avicola_cambio") return actualizarListaAvicolaCliente(datos.cliente, err);
       if (await manejarAutorizacion(err, (extra) => enviarPresupuesto({ ...datos, ...extra }))) return;
       Swal.fire("Error", err.message || "No se pudo emitir el presupuesto.", "error");
     } finally {
       setSaving(false);
     }
+  };
+
+  // La lista de la Avícola del cliente cambió desde que se abrió la pantalla
+  // (2026-12-18): el back no emitió y mandó la vigente. Se le pone al cliente
+  // (null = la principal) y el efecto de arriba re-propone los precios de lo
+  // avícola no tocados a mano. Si la vigente es nueva, se releen las listas.
+  const actualizarListaAvicolaCliente = async (idCliente, err) => {
+    const vigente = err.listaPrecioAvicola;
+    if (vigente && !listasAvicola.some((l) => l._id === vigente._id)) {
+      try {
+        const l = await obtenerListasPreciosAvicola();
+        if (Array.isArray(l)) setListasAvicola(l);
+      } catch { /* si falla, queda la principal y el back vuelve a avisar */ }
+    }
+    setClientes((prev) => prev.map((x) => (String(x._id) === String(idCliente)
+      ? { ...x, listaPrecioAvicola: vigente?.delCliente ? vigente._id : null }
+      : x)));
+    Swal.fire("Precios actualizados", err.message, "warning");
   };
 
   // El superadmin guarda y reimprime; los demás mandan el pedido con un motivo.
