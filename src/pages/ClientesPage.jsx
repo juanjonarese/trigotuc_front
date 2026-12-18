@@ -823,7 +823,7 @@ const ClientesPage = () => {
                                 <input type="number" min="0" step="0.01" className="form-control" id="topeCuentaCorrienteTotal" name="topeCuentaCorrienteTotal"
                                   value={formData.topeCuentaCorrienteTotal} onChange={handleChange} placeholder={pesosTope(TOPES_CREDITO.total).replace("$ ", "")} />
                               </div>
-                              <div className="form-text">Lo que debe en Forratuc + la Avícola. Vacío = {pesosTope(TOPES_CREDITO.total)}.{ampliaTexto}</div>
+                              <div className="form-text">Lo que debe en Forratuc + la Avícola. Vacío = {pesosTope(TOPES_CREDITO.total)}, o la suma de sus dos límites si tiene alguno cargado.{ampliaTexto}</div>
                             </div>
                           )}
                           <div className="col-md-6">
