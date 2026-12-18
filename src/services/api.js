@@ -2436,3 +2436,13 @@ export const obtenerAdvertenciasCuentasGrupo = async () => {
   const response = await fetch(`${API_URL}/cuentas-corrientes/advertencias`, { headers: getAuthHeaders() });
   return handleResponse(response);
 };
+
+// ── RENDICIONES PENDIENTES (2026-12-18) ─────────────────────────────────────
+// { todas, usuarios: [{ id, nombre, ventas[], cajas[], totales }], totales }
+export const obtenerRendicionesPendientes = async () =>
+  handleResponse(await fetch(`${API_URL}/rendiciones`, { headers: getAuthHeaders() }));
+// Solo superadmin: caja = "forratuc" | "pollitos".
+export const saldarFaltanteCaja = async (caja, id, nota) =>
+  handleResponse(await fetch(`${API_URL}/rendiciones/cajas/${caja}/${id}/saldar`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify({ nota }),
+  }));

@@ -295,6 +295,21 @@ const Layout = ({ children }) => {
                 )}
                 */}
 
+                {/* Rendiciones pendientes (18/12): lo que cada usuario le debe a la
+                    empresa; el superadmin, de todos. Del grupo: sale en todas. */}
+                {tienePermiso("rendiciones") && (
+                  <a
+                    href="#"
+                    className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${
+                      isActive("/rendiciones") ? "text-white" : "text-white-50"
+                    }`}
+                    onClick={(e) => { e.preventDefault(); navigate("/rendiciones"); }}
+                  >
+                    <i className="bi bi-cash-coin fs-5"></i>
+                    <span>Rendiciones pendientes</span>
+                  </a>
+                )}
+
                 {/* Actividad: solo superadmin. El log dice quién hizo cada cosa,
                     incluido el propio admin, así que mirarlo es del que audita.
                     El backend lo corta igual (esSuperAdmin en /auditoria). */}
