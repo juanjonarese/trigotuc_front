@@ -6,6 +6,7 @@ import Layout from "../components/Layout";
 import Pagination from "../components/Pagination";
 import BotonExcel from "../components/BotonExcel";
 import { escapeHtml } from "../utils/escapeHtml";
+import { cadaTanto } from "../utils/sondeo";
 import {
   BADGE_ESPECIE, especieDe, especieDelLote, etiquetaEspecie, claveEntero, claveTrozado,
   nombrarEspecie, textoCalibre, conEspecie,
@@ -286,8 +287,8 @@ const GranjaDashboardPage = () => {
 
   useEffect(() => {
     cargarDatos();
-    const interval = setInterval(cargarDatos, 30000);
-    return () => clearInterval(interval);
+    // Cada 60 s y solo con la pestaña a la vista (2026-12-18: conexiones de Atlas).
+    return cadaTanto(cargarDatos, 60000);
   }, [cargarDatos]);
 
   const formatNum = fmtNum;

@@ -7,6 +7,7 @@ import PlanillasProduccion from "../../components/forratuc/PlanillasProduccion";
 import OrdenesCarga from "../../components/forratuc/OrdenesCarga";
 import RepartosForratuc from "../../components/forratuc/RepartosForratuc";
 import { tienePermiso } from "../../utils/permisos";
+import { cadaTanto } from "../../utils/sondeo";
 import { Cuadro, TarjetaLugar, CuadrosDeposito } from "../../components/forratuc/StockPiezas";
 import { fmt } from "../../utils/forratuc/formatoStock";
 import { grupoDeposito } from "../../utils/forratuc/conteoStock";
@@ -81,8 +82,8 @@ const ForratucProduccionPage = () => {
     let vivo = true;
     const refrescar = () => contarPendientes().then((a) => { if (vivo) setAvisos(a); });
     refrescar();
-    const id = setInterval(refrescar, 60000);
-    return () => { vivo = false; clearInterval(id); };
+    const parar = cadaTanto(refrescar, 60000);
+    return () => { vivo = false; parar(); };
   }, [solapa]);
 
   const cargar = async () => {

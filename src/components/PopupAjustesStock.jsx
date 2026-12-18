@@ -5,6 +5,7 @@ import {
   obtenerAutorizacionesForratuc, resolverAutorizacionForratuc,
 } from "../services/api";
 import { esSuperadmin } from "../utils/pedidoAjuste";
+import { cadaTanto } from "../utils/sondeo";
 
 /**
  * Popup de PEDIDOS DE AJUSTE DE STOCK para el superadmin (2026-12-14, pedido del
@@ -69,8 +70,7 @@ const PopupAjustesStock = () => {
   useEffect(() => {
     if (!soy) return undefined;
     cargar();
-    const t = setInterval(cargar, CADA_MS);
-    return () => clearInterval(t);
+    return cadaTanto(cargar, CADA_MS);
   }, [soy, cargar]);
 
   const total = pendientes.length + creditos.length;

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { obtenerSolicitudesEdicionForratuc, obtenerAutorizacionesForratuc } from "../../services/api";
 import { tienePermiso } from "../../utils/permisos";
+import { cadaTanto } from "../../utils/sondeo";
 
 // Menú de Forratuc (local de venta al público, en desarrollo). Orden pedido por
 // el usuario (2026-10-30): inicio, stock, ventas (presupuestos), cierre de caja,
@@ -64,8 +65,8 @@ const MenuForratuc = ({ ctx, grupo }) => {
         .catch(() => {});
     };
     leer();
-    const t = setInterval(leer, 60000);
-    return () => { vigente = false; clearInterval(t); };
+    const parar = cadaTanto(leer, 60000);
+    return () => { vigente = false; parar(); };
   }, [esSuperadmin, location.pathname]);
   // Desde el 2026-11-30 cada ítem sale por su permiso (utils/permisos.js): el
   // rol de producción ve solo Producción porque es lo único que tiene tildado.

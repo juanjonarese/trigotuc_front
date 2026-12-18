@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../../utils/escapeHtml";
+import { cadaTanto } from "../../utils/sondeo";
 import { obtenerAutorizacionesForratuc, resolverAutorizacionForratuc } from "../../services/api";
 
 /**
@@ -49,8 +50,7 @@ const AutorizacionesForratuc = ({ tipo, recargar = 0 }) => {
   };
   useEffect(() => {
     cargar();
-    const t = setInterval(cargar, 60000);
-    return () => clearInterval(t);
+    return cadaTanto(cargar, 60000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipo, recargar]);
 
