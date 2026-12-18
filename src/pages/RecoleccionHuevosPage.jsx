@@ -151,17 +151,18 @@ const RecoleccionModal = ({
 
     setSaving(true);
     try {
+      let guardada;
       if (edicion) {
         // La fecha no se toca en la edición: define la partida FIFO y el índice
         // único (plantel, fecha). Para corregirla hay que borrar y volver a cargar.
-        await editarRecoleccionHuevos(recoleccion._id, {
+        guardada = await editarRecoleccionHuevos(recoleccion._id, {
           hora: form.hora || undefined,
           tipos: tiposANumeros(form.tipos),
           descartePerdida: perdida,
           observaciones: form.observaciones || undefined,
         });
       } else {
-        await crearRecoleccionHuevos({
+        guardada = await crearRecoleccionHuevos({
           lote: lote._id,
           fecha: ajustarFechaParaGuardar(form.fecha),
           hora: form.hora || undefined,
@@ -171,13 +172,17 @@ const RecoleccionModal = ({
         });
       }
       await onHecho();
+      // Faltante de remitos (18/12): lo cargado completó primero lo que ya había salido.
+      const cubiertos = guardada?.faltantesCubiertos || 0;
       Swal.fire({
         icon: "success",
         title: edicion ? "Recolección corregida" : "Recolección cargada",
         text:
           `${formatearNumero(clasificados)} clasificados · ${formatearNumero(perdida)} descarte — ` +
-          `quedan en la granja hasta que salgan por remito`,
-        timer: 2600,
+          (cubiertos > 0
+            ? `${formatearNumero(cubiertos)} completaron el faltante de remitos ya enviados; el resto queda en la granja`
+            : `quedan en la granja hasta que salgan por remito`),
+        timer: cubiertos > 0 ? 5000 : 2600,
         showConfirmButton: false,
       });
     } catch (err) {

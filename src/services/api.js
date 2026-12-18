@@ -1617,8 +1617,9 @@ export const obtenerStockIncubable = async () => {
 };
 
 // Lo recolectado que todavía está en la granja, sin remitir, por plantel y tipo.
-export const obtenerStockGranja = async () => {
-  const response = await fetch(`${API_URL}/recolecciones-huevos/stock-granja`, {
+// `conPostura` (18/12): también los galpones en postura sin nada cargado (remito con faltante).
+export const obtenerStockGranja = async ({ conPostura = false } = {}) => {
+  const response = await fetch(`${API_URL}/recolecciones-huevos/stock-granja${conPostura ? "?conPostura=1" : ""}`, {
     headers: getAuthHeaders(),
   });
   return handleResponse(response);

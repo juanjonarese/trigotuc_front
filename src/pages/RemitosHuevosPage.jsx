@@ -151,8 +151,9 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
       }
       // Vuelve lo que viajó Y lo que se rompió cargando: los dos habían salido
       // de la granja, y al guardar el backend devuelve los dos antes de reaplicar.
+      // Menos el faltante que sigue sin cubrir: eso nunca salió de una recolección.
       const e = mapa.get(id);
-      const salieron = l.huevos + (l.rotosCarga || 0);
+      const salieron = l.huevos + (l.rotosCarga || 0) - (l.faltante || 0);
       e.porTipo[l.tipo] = (e.porTipo[l.tipo] || 0) + salieron;
       e.huevosDisponibles = (e.huevosDisponibles || 0) + salieron;
     }
@@ -196,9 +197,11 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
       }, {}),
     }));
 
-  // Líneas efectivas del remito y control de que ninguna supere lo disponible.
+  // Líneas efectivas del remito y lo que supera lo cargado en la granja.
   // Lo que sale del galpón es lo que viaja MÁS lo que se rompió cargándolo: el
   // control es contra esa suma, no contra lo que viaja.
+  // Desde el 18/12 pasarse NO bloquea: es el FALTANTE de recolección (huevos
+  // juntados pero sin cargar), que hay que cargar en Recolección dentro de 24 hs.
   const lineas = [];
   const excedidos = [];
   for (const entrada of entradas) {
@@ -206,8 +209,9 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
       const huevos = cantidad(entrada.id, tipo);
       const rotosCarga = cantidadRota(entrada.id, tipo);
       if (huevos <= 0 && rotosCarga <= 0) continue;
-      if (huevos + rotosCarga > (entrada.porTipo[tipo] || 0))
-        excedidos.push(`${etiquetaGalpon(entrada.galpon)} ${etiquetaTipoHuevo(tipo)}`);
+      const faltan = huevos + rotosCarga - (entrada.porTipo[tipo] || 0);
+      if (faltan > 0)
+        excedidos.push(`${etiquetaGalpon(entrada.galpon)} ${etiquetaTipoHuevo(tipo)}: faltan ${formatearNumero(faltan)}`);
       lineas.push({
         lote: entrada.lote,
         galpon: entrada.galpon,
@@ -249,12 +253,18 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
       return;
     }
     if (excedidos.length > 0) {
-      Swal.fire(
-        "Más de lo que hay",
-        `No hay tantos huevos en la granja: ${excedidos.join(", ")}.`,
-        "warning"
-      );
-      return;
+      const { isConfirmed } = await Swal.fire({
+        icon: "warning",
+        title: "Remito con faltante de recolección",
+        html:
+          `Estos huevos todavía no están cargados en Recolección:<br/><strong>${excedidos.map(escapeHtml).join("<br/>")}</strong>` +
+          `<div class="mt-3">El remito sale igual, pero hay <strong>24 hs</strong> para cargar esas recolecciones. ` +
+          `Si no, <strong>no se va a poder emitir ningún remito nuevo</strong> hasta completarlas.</div>`,
+        showCancelButton: true,
+        confirmButtonText: "Emitir igual",
+        cancelButtonText: "Volver",
+      });
+      if (!isConfirmed) return;
     }
 
     setSaving(true);
@@ -312,6 +322,8 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                   <i className="bi bi-info-circle me-1"></i>
                   Cargá cuántos huevos salen de cada galpón. De cada galpón sale primero el
                   huevo más viejo. Lo que no cargues sigue en la granja para el próximo remito.
+                  Si mandás huevos juntados que todavía no cargaste en Recolección, el remito
+                  sale igual con <strong>faltante</strong>: hay 24 hs para cargar esa recolección.
                 </div>
 
                 {/* API o consumo: van en remitos separados porque los recibe
@@ -405,7 +417,7 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                 ) : entradas.length === 0 ? (
                   <div className="alert alert-warning small">
                     <i className="bi bi-exclamation-triangle me-1"></i>
-                    No hay huevos en la granja sin remitir. Cargá primero la recolección.
+                    No hay planteles en postura ni huevos en la granja sin remitir.
                   </div>
                 ) : (
                   <div className="table-responsive">
@@ -435,7 +447,9 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                               const disponible = entrada.porTipo[t.key] || 0;
                               const cargado = cantidad(entrada.id, t.key);
                               const roto = cantidadRota(entrada.id, t.key);
-                              const excede = cargado + roto > disponible;
+                              // Pasarse es faltante de recolección (18/12): avisa, no bloquea.
+                              const faltan = cargado + roto - disponible;
+                              const excede = faltan > 0;
                               return (
                                 <td key={t.key}>
                                   {/* Dos campos por celda: lo que viaja y lo que
@@ -452,15 +466,13 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                                     </span>
                                     <input
                                       type="number"
-                                      className={`form-control form-control-sm ${excede ? "is-invalid" : ""}`}
+                                      className={`form-control form-control-sm ${excede ? "border-warning" : ""}`}
                                       min="0"
-                                      max={disponible}
                                       value={valor(entrada.id, t.key)}
                                       onChange={(e) =>
                                         handleCantidad(entrada.id, t.key, e.target.value)
                                       }
                                       placeholder="0"
-                                      disabled={disponible === 0}
                                     />
                                   </div>
                                   <div className="input-group input-group-sm mt-1">
@@ -473,17 +485,21 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                                     </span>
                                     <input
                                       type="number"
-                                      className={`form-control form-control-sm ${excede ? "is-invalid" : ""}`}
+                                      className={`form-control form-control-sm ${excede ? "border-warning" : ""}`}
                                       min="0"
-                                      max={Math.max(0, disponible - cargado)}
                                       value={valorRoto(entrada.id, t.key)}
                                       onChange={(e) => handleRoto(entrada.id, t.key, e.target.value)}
                                       placeholder="0"
-                                      disabled={disponible === 0}
                                     />
                                   </div>
-                                  <div className={`form-text ${excede ? "text-danger" : ""}`}>
-                                    {disponible > 0 ? `hay ${formatearNumero(disponible)}` : "sin stock"}
+                                  <div className="form-text">
+                                    {disponible > 0 ? `hay ${formatearNumero(disponible)}` : "sin cargar"}
+                                    {excede && (
+                                      <span className="d-block text-warning-emphasis fw-semibold">
+                                        <i className="bi bi-hourglass-split me-1"></i>
+                                        faltan {formatearNumero(faltan)} (24 hs)
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                               );
@@ -509,7 +525,7 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                 )}
 
                 {(huevosTotales > 0 || rotosTotales > 0) && (
-                  <div className={`alert py-2 mt-3 ${excedidos.length ? "alert-danger" : "alert-success"}`}>
+                  <div className={`alert py-2 mt-3 ${excedidos.length ? "alert-warning" : "alert-success"}`}>
                     <div className="row g-2 small">
                       <div className="col-12">
                         <strong>Van en el remito:</strong> {formatearNumero(huevosTotales)} huevos
@@ -536,8 +552,9 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                     )}
                     {excedidos.length > 0 && (
                       <div className="mt-2 pt-2 border-top small">
-                        <i className="bi bi-exclamation-triangle-fill me-1"></i>
-                        Hay líneas que piden más de lo que hay en la granja:{" "}
+                        <i className="bi bi-hourglass-split me-1"></i>
+                        <strong>Faltante de recolección</strong> (sale igual; cargá esas
+                        recolecciones dentro de 24 hs o se frenan los remitos nuevos):{" "}
                         {excedidos.join(", ")}.
                       </div>
                     )}
@@ -554,7 +571,7 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                 type="submit"
                 form="form-remito-huevos"
                 className="btn btn-success"
-                disabled={saving || huevosTotales === 0 || excedidos.length > 0}
+                disabled={saving || huevosTotales === 0}
               >
                 {saving && <span className="spinner-border spinner-border-sm me-1"></span>}
                 <i className="bi bi-check-lg me-1"></i>Cargar remito
@@ -701,7 +718,8 @@ const RemitosHuevosPage = () => {
       const [cons, rems, granja] = await Promise.all([
         obtenerConstantesReproductores(),
         obtenerRemitosHuevos(),
-        obtenerStockGranja(),
+        // Con los galpones en postura en cero: se puede remitir con faltante (18/12).
+        obtenerStockGranja({ conPostura: true }),
       ]);
       setConstantes(cons);
       setRemitos(Array.isArray(rems) ? rems : []);
@@ -745,6 +763,27 @@ const RemitosHuevosPage = () => {
     {}
   );
   const totalGranja = sumarTiposHuevo(granjaPorTipo);
+
+  // Faltantes de recolección (18/12): remitos vigentes con huevos que salieron sin
+  // la recolección cargada. Con uno vencido (24 hs) no se emite ningún remito nuevo.
+  const ahora = Date.now();
+  const conFaltante = remitos
+    .filter((r) => !r.anulado && r.faltanteTotal > 0)
+    .sort((a, b) => new Date(a.venceFaltante) - new Date(b.venceFaltante));
+  const vencidos = conFaltante.filter((r) => r.venceFaltante && new Date(r.venceFaltante).getTime() <= ahora);
+  const bloqueado = vencidos.length > 0;
+  const tiempoRestante = (r) => {
+    const ms = new Date(r.venceFaltante).getTime() - ahora;
+    if (ms <= 0) return "vencido";
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    return h > 0 ? `quedan ${h} h ${m} min` : `quedan ${m} min`;
+  };
+  const detalleFaltante = (r) =>
+    (r.lineas || [])
+      .filter((l) => l.faltante > 0)
+      .map((l) => `${textoGalpon(constantes, l.galpon)} ${etiquetaTipoHuevo(l.tipo)}: ${formatearNumero(l.faltante)}`)
+      .join(" · ");
 
   const remitosPagina = remitos.slice((pagina - 1) * ITEMS_POR_PAGINA, pagina * ITEMS_POR_PAGINA);
 
@@ -794,8 +833,14 @@ const RemitosHuevosPage = () => {
             <button
               className="btn btn-success"
               onClick={() => setModalAbierto(true)}
-              disabled={loading || totalGranja === 0}
-              title={totalGranja === 0 ? "No hay huevos en la granja sin remitir" : "Cargar un remito"}
+              disabled={loading || stockGranja.length === 0 || bloqueado}
+              title={
+                bloqueado
+                  ? "Hay un remito con faltante de recolección vencido: cargá primero esas recolecciones"
+                  : stockGranja.length === 0
+                  ? "No hay planteles en postura ni huevos en la granja"
+                  : "Cargar un remito"
+              }
             >
               <i className="bi bi-plus-lg me-1"></i>Nuevo remito
             </button>
@@ -808,6 +853,35 @@ const RemitosHuevosPage = () => {
           </div>
         ) : (
           <>
+            {/* Faltantes de recolección (18/12): qué falta cargar y cuánto queda. */}
+            {conFaltante.length > 0 && (
+              <div className={`alert ${bloqueado ? "alert-danger" : "alert-warning"} mb-4`}>
+                <div className="fw-bold mb-1">
+                  <i className={`bi ${bloqueado ? "bi-lock-fill" : "bi-hourglass-split"} me-1`}></i>
+                  {bloqueado
+                    ? "No se pueden emitir remitos nuevos: hay faltantes de recolección vencidos"
+                    : "Remitos con faltante de recolección"}
+                </div>
+                <div className="small mb-2">
+                  Salieron huevos que todavía no están cargados en <strong>Recolección de huevos</strong>.
+                  Al cargar esas recolecciones se completan solas. Hay 24 hs desde que se emitió cada remito.
+                </div>
+                <ul className="small mb-0 ps-3">
+                  {conFaltante.map((r) => {
+                    const vencido = vencidos.includes(r);
+                    return (
+                      <li key={r._id}>
+                        <strong>Remito {r.numeroRemito}</strong>: faltan {formatearNumero(r.faltanteTotal)} huevos
+                        {" — "}
+                        <span className={vencido ? "fw-bold text-danger" : ""}>{tiempoRestante(r)}</span>
+                        <span className="text-muted d-block">{detalleFaltante(r)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
             {/* Lo que hay en la granja para remitir. El stock ya recibido en
                 Trigotuc no va acá: se ve en Stock de Huevos. */}
             <div className="card shadow-sm mb-4">
@@ -910,6 +984,11 @@ const RemitosHuevosPage = () => {
                                   Recibido
                                 </span>
                               )}
+                              {!r.anulado && r.faltanteTotal > 0 && (
+                                <span className="badge bg-danger-subtle text-danger-emphasis d-block mt-1" title={detalleFaltante(r)}>
+                                  <i className="bi bi-hourglass-split me-1"></i>faltan {formatearNumero(r.faltanteTotal)}
+                                </span>
+                              )}
                             </td>
                             <td className="text-end">
                               <div className="btn-group btn-group-sm">
@@ -962,6 +1041,11 @@ const RemitosHuevosPage = () => {
                             <span className="badge bg-warning text-dark">En viaje</span>
                           ) : (
                             <span className="badge bg-success">Recibido</span>
+                          )}
+                          {!r.anulado && r.faltanteTotal > 0 && (
+                            <span className="badge bg-danger-subtle text-danger-emphasis">
+                              faltan {formatearNumero(r.faltanteTotal)}
+                            </span>
                           )}
                         </div>
                         {r.codigoEnvio && (
