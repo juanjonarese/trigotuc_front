@@ -215,12 +215,20 @@ const CuentasClientes = ({ selector = null }) => {
   const movimientos = useMemo(() => {
     if (!cuenta) return [];
     let saldo = 0;
-    // Con un rubro elegido, sus comprobantes y los cobros que les imputan (el saldo corrido
-    // no se muestra: un cobro "a cuenta" no es de ningún rubro).
+    // Con un rubro elegido, sus comprobantes y los cobros que les imputan, cada uno con
+    // SU PARTE de ese rubro (18/12, `porRubro` del back): así el debe, el haber y el saldo
+    // corrido son del rubro. Lo "a cuenta" de un cobro no es de ningún rubro.
+    // `debeTotal`/`haberTotal`: el importe entero del comprobante (para anular).
     return cuenta.movimientos
       .filter((m) => !empresa || m.empresa === empresa)
       .filter((m) => !rubro || (m.rubros || []).includes(rubro))
-      .map((m) => { saldo = redondear(saldo + m.debe - m.haber); return { ...m, saldo }; });
+      .map((m) => {
+        const parte = rubro && m.porRubro ? m.porRubro[rubro] || 0 : null;
+        const debe = parte == null ? m.debe : m.debe ? parte : 0;
+        const haber = parte == null ? m.haber : m.haber ? parte : 0;
+        saldo = redondear(saldo + debe - haber);
+        return { ...m, debe, haber, debeTotal: m.debe, haberTotal: m.haber, saldo };
+      });
   }, [cuenta, empresa, rubro]);
   const pendientes = useMemo(
     () => (cuenta ? cuenta.pendientes
@@ -261,7 +269,7 @@ const CuentasClientes = ({ selector = null }) => {
     const nombre = esCobro ? "el recibo" : "el remito";
     const motivo = await pedirMotivo(
       `¿Anular ${nombre} ${escapeHtml(m.numero)} de ${escapeHtml(nombreEmpresa(m.empresa))}?`,
-      esCobro ? `La deuda del cliente vuelve a subir ${pesos(m.haber)}.` : `Sale de la cuenta: la deuda baja ${pesos(m.debe)}.`
+      esCobro ? `La deuda del cliente vuelve a subir ${pesos(m.haberTotal ?? m.haber)}.` : `Sale de la cuenta: la deuda baja ${pesos(m.debeTotal ?? m.debe)}.`
     );
     if (!motivo) return;
     const fn = m.empresa === "avicola"
@@ -664,8 +672,9 @@ const CuentasClientes = ({ selector = null }) => {
               </div>
               {rubro && (
                 <div className="alert alert-light border py-1 small">
-                  Mostrando solo <strong>{nombreRubro(rubro)}</strong>: sus comprobantes y los cobros que los cancelan.
-                  El saldo de la cuenta es el total; lo de este rubro es el recuadro de arriba.
+                  Mostrando solo <strong>{nombreRubro(rubro)}</strong>: sus comprobantes y los cobros que los cancelan,
+                  con la parte de este rubro. El saldo de la tabla es el del rubro; los pagos "a cuenta" (sin imputar a
+                  un comprobante) no son de ningún rubro y no entran.
                 </div>
               )}
 
@@ -726,7 +735,7 @@ const CuentasClientes = ({ selector = null }) => {
                         <th>Detalle</th>
                         <th className="text-end">Debe</th>
                         <th className="text-end">Haber</th>
-                        {!rubro && <th className="text-end">Saldo</th>}
+                        <th className="text-end">Saldo</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -747,7 +756,7 @@ const CuentasClientes = ({ selector = null }) => {
                               Haber = lo que debe (− rojo). Por dentro no cambia nada. */}
                           <td className="text-end text-success">{conSigno(debeVista(m), "+")}</td>
                           <td className="text-end text-danger">{conSigno(haberVista(m), "−")}</td>
-                          {!rubro && <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(vista(m.saldo))}</td>}
+                          <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(vista(m.saldo))}</td>
                           <td className="text-end text-nowrap">
                             {puedeImprimir(m) && (
                               <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir" onClick={() => imprimirMovimiento(m)}>
