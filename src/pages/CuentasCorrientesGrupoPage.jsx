@@ -13,7 +13,7 @@ import { conMediosTercero } from "../utils/pagoTercero";
 // Advertencias de crédito (14/12): las de la empresa filtrada (o todas) + la de entre las dos.
 const advertenciasDe = (lista, empresa) => (lista || []).filter((a) => !empresa || !a.empresa || a.empresa === empresa);
 import { imprimirPresupuestoForratuc, imprimirReciboForratuc } from "../utils/forratuc/imprimirForratuc";
-import { imprimirResumenCuenta, movimientosDelPeriodo } from "../utils/forratuc/imprimirCuentaForratuc";
+import { imprimirResumenCuenta, movimientosDelPeriodo, debeVista, haberVista, conSigno } from "../utils/forratuc/imprimirCuentaForratuc";
 import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
 import {
   obtenerClientes,
@@ -458,8 +458,9 @@ const CuentasClientes = ({ selector = null }) => {
         { header: "Empresa", valor: (m) => nombreEmpresa(m.empresa) },
         { header: "Comprobante", valor: (m) => `${m.concepto} ${m.numero}` },
         { header: "Detalle", valor: detalleResumido },
-        { header: "Debe", valor: (m) => m.debe || 0 },
-        { header: "Haber", valor: (m) => m.haber || 0 },
+        // 18/12: Debe = lo que pagó (+), Haber = lo que debe (−), como pidió el cliente.
+        { header: "Debe", valor: (m) => debeVista(m) },
+        { header: "Haber", valor: (m) => (haberVista(m) ? -haberVista(m) : 0) },
         { header: "Saldo", valor: (m) => vista(m.saldo) },
       ],
     }) || Swal.fire("Sin movimientos", "No hay movimientos en ese período.", "info");
@@ -742,8 +743,10 @@ const CuentasClientes = ({ selector = null }) => {
                             {(m.rubros || []).map((k) => <BadgeRubro key={k} rubro={k} />)}
                             {detalleMovimiento(m)}
                           </td>
-                          <td className="text-end">{m.debe ? pesos(m.debe) : ""}</td>
-                          <td className="text-end">{m.haber ? pesos(m.haber) : ""}</td>
+                          {/* 18/12, pedido del cliente: Debe = lo que pagó (+ verde),
+                              Haber = lo que debe (− rojo). Por dentro no cambia nada. */}
+                          <td className="text-end text-success">{conSigno(debeVista(m), "+")}</td>
+                          <td className="text-end text-danger">{conSigno(haberVista(m), "−")}</td>
                           {!rubro && <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(vista(m.saldo))}</td>}
                           <td className="text-end text-nowrap">
                             {puedeImprimir(m) && (

@@ -16,6 +16,12 @@ const pesos = (n) =>
 // Saldo a la vista (12/12): deuda en negativo, saldo a favor en positivo. Lo que
 // llega es debe − haber (deuda positiva): se da vuelta solo al imprimir.
 const vista = (n) => (n ? -n : 0);
+// Debe y Haber a la vista (18/12, pedido del cliente): el DEBE muestra los cobros
+// (lo que pagó, "+" en verde) y el HABER lo que el cliente debe ("−" en rojo). Por
+// dentro `m.debe` sigue siendo la venta y `m.haber` el cobro: solo cambia el papel.
+export const debeVista = (m) => m.haber || 0;
+export const haberVista = (m) => m.debe || 0;
+export const conSigno = (n, signo) => (n ? `${signo} ${pesos(n)}` : "");
 const fecha = (d) => (d ? formatearFechaLocal(d) : "—");
 const dia = (d) => new Date(d).toISOString().slice(0, 10);
 
@@ -36,6 +42,8 @@ const ESTILOS = `
   .anterior td { font-style: italic; color: #444; }
   .gris { color: #666; }
   .rojo { color: #b00000; font-weight: bold; }
+  .debe { color: #15803d; }
+  .haber { color: #b00000; }
   .badge { display: inline-block; border: 1px solid #b00000; color: #b00000; font-size: 7.5pt; padding: 0 1.5mm; border-radius: 2mm; }
   .nota { margin-top: 4mm; font-size: 8pt; color: #555; }
   .cli td { background: #f6f6f6; font-weight: bold; border-top: 1px solid #999; }
@@ -117,14 +125,14 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
     const periodo = desde || hasta
       ? `<div><strong>Período:</strong> ${escapeHtml(desde ? fecha(`${desde}T12:00:00Z`) : "inicio")} al ${escapeHtml(hasta ? fecha(`${hasta}T12:00:00Z`) : "hoy")}</div>`
       : "";
-    const totDebe = movimientos.reduce((a, m) => a + (m.debe || 0), 0);
-    const totHaber = movimientos.reduce((a, m) => a + (m.haber || 0), 0);
+    const totDebe = movimientos.reduce((a, m) => a + debeVista(m), 0);
+    const totHaber = movimientos.reduce((a, m) => a + haberVista(m), 0);
     const filas = movimientos.map((m) => `<tr>
       <td>${escapeHtml(fecha(m.fecha))}</td>
       <td>${m.concepto ? escapeHtml(m.concepto) : m.tipo === "presupuesto" ? "Presupuesto" : m.tipo === "comprobante" ? "Remito" : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"} ${escapeHtml(m.numero)}</td>
       <td class="gris">${escapeHtml(detalle(m) || "")}</td>
-      <td class="num">${m.debe ? pesos(m.debe) : ""}</td>
-      <td class="num">${m.haber ? pesos(m.haber) : ""}</td>
+      <td class="num debe">${conSigno(debeVista(m), "+")}</td>
+      <td class="num haber">${conSigno(haberVista(m), "−")}</td>
       <td class="num"><strong>${pesos(vista(m.saldo))}</strong></td>
     </tr>`).join("");
     cuerpo = `${encabezado("RESUMEN DE CUENTA — MOVIMIENTOS", periodo, marca)}
@@ -134,7 +142,7 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
         <tbody>
           ${desde ? `<tr class="anterior"><td colspan="5">Saldo anterior</td><td class="num">${pesos(vista(saldoAnterior))}</td></tr>` : ""}
           ${filas || `<tr><td colspan="6" class="gris">Sin movimientos en el período.</td></tr>`}
-          <tr class="total"><td colspan="3">Totales del período</td><td class="num">${pesos(totDebe)}</td><td class="num">${pesos(totHaber)}</td><td class="num">${pesos(vista(saldoFinal))}</td></tr>
+          <tr class="total"><td colspan="3">Totales del período</td><td class="num debe">${conSigno(totDebe, "+")}</td><td class="num haber">${conSigno(totHaber, "−")}</td><td class="num">${pesos(vista(saldoFinal))}</td></tr>
         </tbody>
       </table>
       <div class="nota">Saldo negativo: lo que el cliente debe; positivo: saldo a favor. Saldo de la cuenta hoy: <strong>${pesos(vista(cuenta.saldo))}</strong>.</div>`;
