@@ -33,7 +33,12 @@ const ESTADO = {
   cargada: ["bg-success", "Cargada"],
   anulada: ["bg-secondary", "Anulada"],
 };
-const lineaVacia = () => ({ alimento: "", kg: "", deposito: "planta" });
+// `item` = "a:<alimento>" (alimento a granel) o "p:<producto>" (20/12: aceite y expeller
+// a granel, productos de depósito por kg, con stock). Lo mismo que `clave` en el back.
+const lineaVacia = () => ({ item: "", kg: "", deposito: "planta" });
+const deItem = (item) => (item.startsWith("p:") ? { producto: item.slice(2) } : { alimento: item.slice(2) });
+// Para cargar y presupuestar: el renglón de la orden con lo que lo identifica.
+const idLinea = (l) => ({ alimento: l.alimento || null, producto: l.producto || null, clave: l.clave });
 
 const OrdenesCarga = ({ lado = "forratuc" }) => {
   const esForratuc = lado === "forratuc";
@@ -80,7 +85,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
     try {
       const o = await crearOrdenCargaAlimento({
         ...modal,
-        lineas: modal.lineas.filter((l) => l.alimento || l.kg).map((l) => ({ ...l, kg: Number(l.kg) })),
+        lineas: modal.lineas.filter((l) => l.item || l.kg).map(({ item, ...l }) => ({ ...l, ...deItem(item || ""), kg: Number(l.kg) })),
       });
       setModal(null);
       await cargar();
@@ -98,7 +103,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
     setSaving(true);
     try {
       const o = await cargarOrdenCargaAlimento(modal.orden.id, {
-        lineas: modal.lineas.map((l) => ({ alimento: l.alimento, kgCargados: Number(l.kgCargados) })),
+        lineas: modal.lineas.map((l) => ({ alimento: l.alimento, producto: l.producto, kgCargados: Number(l.kgCargados) })),
         equipoSeco: modal.equipoSeco, equipoLimpio: modal.equipoLimpio, sinOlores: modal.sinOlores,
         observacionesCarga: modal.observacionesCarga,
       });
@@ -127,10 +132,10 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
     } catch { /* sin listas: se cargan a mano */ }
     setModal({
       tipo: "presupuesto", orden: o, formaPago: "cuenta_corriente", observaciones: "",
-      lineas: o.lineas.filter((l) => l.kgCargados > 0).map((l) => ({
-        alimento: l.alimento, nombre: l.nombre, kg: l.kgCargados,
-        precio: precios[`granel:${l.alimento}`] != null ? String(precios[`granel:${l.alimento}`]) : "",
-      })),
+      lineas: o.lineas.filter((l) => l.kgCargados > 0).map((l) => {
+        const enLista = l.producto ? precios[l.producto] : precios[`granel:${l.alimento}`];
+        return { ...idLinea(l), nombre: l.nombre, kg: l.kgCargados, precio: enLista != null ? String(enLista) : "" };
+      }),
     });
   };
 
@@ -138,7 +143,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
     setSaving(true);
     const enviar = (mas = {}) => presupuestarOrdenCargaAlimento(modal.orden.id, {
       formaPago: modal.formaPago,
-      precios: Object.fromEntries(modal.lineas.map((l) => [l.alimento, Number(l.precio)])),
+      precios: Object.fromEntries(modal.lineas.map((l) => [l.clave, Number(l.precio)])),
       observaciones: modal.observaciones, ...extra, ...mas,
     });
     const listo = async ({ presupuesto }) => {
@@ -192,7 +197,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
         <div className="small text-muted">
           {esForratuc
-            ? "La orden que lleva el chofer para cargar alimento a granel. Producción la ve para cargar el camión."
+            ? "La orden que lleva el chofer para cargar a granel (alimento, aceite, expeller). Producción la ve para cargar el camión."
             : "Las órdenes que emitió Forratuc: cargá el camión y confirmá con lo que salió y el estado del equipo."}
         </div>
         <div className="ms-auto d-flex gap-2 align-items-center">
@@ -243,7 +248,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                       <button className="btn btn-success btn-sm me-1"
                         onClick={() => setModal({
                           tipo: "cargar", orden: o, equipoSeco: null, equipoLimpio: null, sinOlores: null, observacionesCarga: "",
-                          lineas: o.lineas.map((l) => ({ alimento: l.alimento, nombre: l.nombre, kg: l.kg, kgCargados: String(l.kg) })),
+                          lineas: o.lineas.map((l) => ({ ...idLinea(l), nombre: l.nombre, kg: l.kg, kgCargados: String(l.kg) })),
                         })}>
                         <i className="bi bi-truck me-1"></i>Cargar
                       </button>
@@ -326,13 +331,26 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                       <input className="form-control text-uppercase" value={modal.patente} onChange={(e) => set({ patente: e.target.value })} />
                     </div>
                     <div className="col-12">
-                      <label className="form-label small fw-semibold mb-1">Alimentos</label>
+                      <label className="form-label small fw-semibold mb-1">Productos</label>
                       {modal.lineas.map((l, i) => (
                         <div key={i} className="row g-2 mb-2">
                           <div className="col-md-6">
-                            <select className="form-select form-select-sm" value={l.alimento} onChange={(e) => setLinea(i, { alimento: e.target.value })}>
-                              <option value="">— Alimento —</option>
-                              {constantes.alimentos.map((a) => <option key={a.key} value={a.key}>{a.nombre}</option>)}
+                            <select className="form-select form-select-sm" value={l.item}
+                              onChange={(e) => {
+                                // El producto solo va en sus depósitos: si el elegido no está, el primero suyo.
+                                const p = (constantes.productos || []).find((x) => `p:${x.clave}` === e.target.value);
+                                const deposito = p?.depositos?.length && !p.depositos.includes(l.deposito) ? p.depositos[0] : l.deposito;
+                                setLinea(i, { item: e.target.value, deposito });
+                              }}>
+                              <option value="">— Producto —</option>
+                              {(constantes.productos || []).length > 0 && (
+                                <optgroup label="Por kg, con stock (aceite, expeller…)">
+                                  {constantes.productos.map((p) => <option key={p.clave} value={`p:${p.clave}`}>{p.codigo ? `${p.codigo} · ` : ""}{p.nombre}</option>)}
+                                </optgroup>
+                              )}
+                              <optgroup label="Alimento a granel">
+                                {constantes.alimentos.map((a) => <option key={a.key} value={`a:${a.key}`}>{a.nombre}</option>)}
+                              </optgroup>
                             </select>
                           </div>
                           <div className="col-md-2">
@@ -356,7 +374,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                         </div>
                       ))}
                       <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => set({ lineas: [...modal.lineas, lineaVacia()] })}>
-                        <i className="bi bi-plus-lg me-1"></i>Otro alimento
+                        <i className="bi bi-plus-lg me-1"></i>Otro producto
                       </button>
                     </div>
                     <div className="col-md-4">
@@ -396,10 +414,10 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                   <div className="modal-body">
                     <div className="small mb-2"><strong>{modal.orden.razonSocial}</strong> · con los kg que cargó Producción</div>
                     <table className="table table-sm align-middle">
-                      <thead><tr><th>Alimento a granel</th><th className="text-end">Kg</th><th style={{ width: "8.5rem" }}>$ por kg</th><th className="text-end">Importe</th></tr></thead>
+                      <thead><tr><th>Producto</th><th className="text-end">Kg</th><th style={{ width: "8.5rem" }}>$ por kg</th><th className="text-end">Importe</th></tr></thead>
                       <tbody>
                         {modal.lineas.map((l, i) => (
-                          <tr key={l.alimento}>
+                          <tr key={l.clave}>
                             <td>{l.nombre}</td>
                             <td className="text-end">{fmt(l.kg)}</td>
                             <td>
@@ -412,7 +430,7 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                       </tbody>
                       <tfoot><tr><th colSpan={3} className="text-end">Total</th><th className="text-end">{pesos(total)}</th></tr></tfoot>
                     </table>
-                    <div className="form-text mb-2">El $ por kg sale de la lista del cliente (Listas de precios → "Alimento a granel"); se corrige acá.</div>
+                    <div className="form-text mb-2">El $ por kg sale de la lista del cliente (Listas de precios: "Alimento a granel" y el aceite / expeller por kg); se corrige acá. El aceite y el expeller se descuentan del stock del depósito.</div>
                     <label className="form-label small fw-semibold mb-1">Forma de pago</label>
                     <div className="btn-group w-100 mb-2">
                       {FORMAS.map(([k, t]) => (
@@ -448,10 +466,10 @@ const OrdenesCarga = ({ lado = "forratuc" }) => {
                 <div className="modal-body">
                   <div className="small mb-2"><strong>{modal.orden.razonSocial}</strong> · retira {modal.orden.retira}{modal.orden.patente && ` · ${modal.orden.patente}`}</div>
                   <table className="table table-sm align-middle">
-                    <thead><tr><th>Alimento</th><th className="text-end">Pedido</th><th style={{ width: "9rem" }}>Cargado (kg)</th></tr></thead>
+                    <thead><tr><th>Producto</th><th className="text-end">Pedido</th><th style={{ width: "9rem" }}>Cargado (kg)</th></tr></thead>
                     <tbody>
                       {modal.lineas.map((l, i) => (
-                        <tr key={l.alimento}>
+                        <tr key={l.clave}>
                           <td>{l.nombre}</td>
                           <td className="text-end">{fmt(l.kg)}</td>
                           <td>

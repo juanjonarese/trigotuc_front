@@ -138,7 +138,7 @@ mantienen la última empresa; la avícola tiene sus prefijos explícitos en
 empresas del usuario vienen del login (`localStorage.empresas`); con más de
 una, el nombre de la empresa arriba del menú es un **selector**: se toca y se pasa a otra de un clic, directo a su pantalla de entrada (2026-10-26; antes "Cambiar empresa" iba a las tarjetas de `/inicio`). Una sesión sin `empresas` (abierta
 antes del cambio) se comporta como siempre. Salida Mostrador se ve **solo en
-la avícola** (2026-10-30); el menú de Forratuc es Inicio, Stock, Ventas, Cierre de caja, Cuentas corrientes, Pagos y Listas de precios.
+la avícola** (2026-10-30); desde el 2026-12-20 el menú de Forratuc es Inicio, Stock, **Ventas** (desplegable: Presupuestos, Caja, Rendición pollitos, Cuentas corrientes, Cobranzas, Clientes en mora, Análisis de clientes, Rendiciones pendientes), **Compras** (desplegable: Comprobantes, Cuentas corrientes, Pagos = las solapas de Proveedores por `?solapa=`) y después Pedidos a Producción, Órdenes de carga, Reparto, Listas de precios, Productos, Planta y Producción (`MenuForratuc.jsx`; `seccionDeRuta` del Layout abre la sección; Rendiciones pendientes, que es del grupo, en Forratuc va en Ventas y no suelta).
 
 Desde el 2026-10-26 cada empresa tiene **su componente de menú**:
 `components/MenuAvicola.jsx` y `components/forratuc/MenuForratuc.jsx`, elegidos

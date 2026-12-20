@@ -5,7 +5,8 @@ import PagosForratuc from "./PagosForratuc";
 import { pagoVacio, pagosParaEnviar, sumaPagos } from "../../utils/forratuc/pagosForratuc";
 import { obtenerFechaHoy, formatearFechaLocal } from "../../utils/dateUtils";
 import { imprimirReciboForratuc } from "../../utils/forratuc/imprimirForratuc";
-import { obtenerCuentaClienteForratuc, registrarCobroForratuc } from "../../services/api";
+import { obtenerCuentaClienteForratuc, registrarCobroForratuc, obtenerPollitosClienteForratuc } from "../../services/api";
+import { imprimirReciboAvicola } from "../../utils/imprimirCtaCteAvicola";
 import { manejarAutorizacion } from "../../utils/forratuc/autorizacionForratuc";
 
 const pesos = (n) =>
@@ -75,11 +76,30 @@ const RegistrarPagoModal = ({
   const pendientes = useMemo(() => cuenta?.pendientes || [], [cuenta]);
   const saldo = cuenta?.saldo ?? null;
 
+  // Pollitos en el mismo cobro (2026-12-20, pedido del cliente): solo en el cobro de
+  // Forratuc. Lo pendiente de pollitos del cliente en la Avícola; lo que se tilda va a un
+  // recibo de la Avícola en la caja de pollitos (se rinde aparte). No se reparte solo.
+  const conPollitos = registrar === registrarCobroForratuc && campoPersona === "cliente";
+  const [pollitosDe, setPollitosDe] = useState(null); // { cliente, lista }
+  const [imputarPollitos, setImputarPollitos] = useState({}); // { [comprobanteId]: "importe" }
+  useEffect(() => {
+    if (!conPollitos || !cobro.cliente) return;
+    let vigente = true;
+    obtenerPollitosClienteForratuc(cobro.cliente)
+      .then((lista) => vigente && setPollitosDe({ cliente: cobro.cliente, lista: lista || [] }))
+      .catch(() => vigente && setPollitosDe({ cliente: cobro.cliente, lista: [] }));
+    return () => { vigente = false; };
+  }, [conPollitos, cobro.cliente]);
+  const pendientesPollitos = pollitosDe?.cliente === cobro.cliente ? pollitosDe.lista : [];
+  const totalPollitos = r2(Object.values(imputarPollitos).reduce((a, v) => a + (Number(v) || 0), 0));
+
   const total = sumaPagos(cobro.pagos);
+  // Lo de Forratuc es lo que pagó menos lo que va a pollitos.
+  const totalPropio = r2(total - totalPollitos);
   // Mientras no lo toque, el reparto sigue al importe.
-  const reparto = manual ? imputar : repartir(total, pendientes);
+  const reparto = manual ? imputar : repartir(Math.max(0, totalPropio), pendientes);
   const imputado = r2(Object.values(reparto).reduce((a, v) => a + (Number(v) || 0), 0));
-  const aCuenta = r2(total - imputado);
+  const aCuenta = r2(totalPropio - imputado);
 
   const tocar = (id, valor) => {
     setImputar({ ...reparto, [id]: valor });
@@ -88,24 +108,32 @@ const RegistrarPagoModal = ({
   const tildar = (p, si) => {
     const nuevo = { ...reparto };
     if (si) {
-      const libre = r2(total - imputado);
+      const libre = r2(totalPropio - imputado);
       nuevo[p._id] = String(libre > 0 ? Math.min(libre, p.pendiente) : p.pendiente);
     } else delete nuevo[p._id];
     setImputar(nuevo);
     setManual(true);
   };
+  const tildarPollitos = (p, si) => {
+    const nuevo = { ...imputarPollitos };
+    if (si) nuevo[p._id] = String(p.pendiente);
+    else delete nuevo[p._id];
+    setImputarPollitos(nuevo);
+  };
   const elegirCliente = (id) => {
     setCobro((c) => ({ ...c, cliente: id }));
     setImputar({});
+    setImputarPollitos({});
     setManual(false);
   };
 
   const guardar = async () => {
     if (!cobro.cliente) return Swal.fire(`Falta el ${T.persona.toLowerCase()}`, T.faltaPersona, "warning");
     if (!(total > 0)) return Swal.fire("Falta el importe", "Cargá cuánto pagó.", "warning");
-    if (aCuenta < 0) return Swal.fire("Se imputa de más", `Los comprobantes elegidos suman ${pesos(imputado)} y el pago es de ${pesos(total)}.`, "warning");
-    const excedido = pendientes.find((p) => Number(reparto[p._id] || 0) > p.pendiente + 0.005);
-    if (excedido) return Swal.fire("Importe de más", `Al ${etiquetaComprobante.toLowerCase()} ${excedido.numero} le faltan ${pesos(excedido.pendiente)}.`, "warning");
+    if (aCuenta < 0) return Swal.fire("Se imputa de más", `Los comprobantes elegidos suman ${pesos(imputado + totalPollitos)} y el pago es de ${pesos(total)}.`, "warning");
+    const excedido = pendientes.find((p) => Number(reparto[p._id] || 0) > p.pendiente + 0.005)
+      || pendientesPollitos.find((p) => Number(imputarPollitos[p._id] || 0) > p.pendiente + 0.005);
+    if (excedido) return Swal.fire("Importe de más", `Al comprobante ${excedido.numero} le faltan ${pesos(excedido.pendiente)}.`, "warning");
     return enviar({
       ...datosExtra,
       [campoPersona]: cobro.cliente,
@@ -114,6 +142,10 @@ const RegistrarPagoModal = ({
       imputaciones: Object.entries(reparto)
         .filter(([, v]) => Number(v) > 0)
         .map(([id, v]) => ({ [campoImputacion]: id, importe: Number(v) })),
+      ...(totalPollitos > 0 && {
+        pollitos: Object.entries(imputarPollitos).filter(([, v]) => Number(v) > 0)
+          .map(([id, v]) => ({ comprobante: id, importe: Number(v) })),
+      }),
       observaciones: cobro.observaciones.trim() || undefined,
     });
   };
@@ -125,11 +157,30 @@ const RegistrarPagoModal = ({
     try {
       const recibo = await registrar(datos);
       const cli = clientes.find((c) => c._id === cobro.cliente);
-      imprimir(recibo, { medios: mediosPago, cliente: cli, [campoPersona]: cli });
-      const resumen = (recibo.imputaciones || []).length
-        ? `Cancela ${recibo.imputaciones.map((i) => i.numero).join(", ")}${aCuenta > 0 ? ` y ${pesos(aCuenta)} a cuenta` : ""}.`
-        : `${pesos(recibo.total)} a cuenta.`;
-      Swal.fire({ icon: "success", title: `${T.documento} ${recibo.numero}`, html: `${resumen}<br/><span class="text-muted">Se abrió la impresión.</span>`, timer: 3500, showConfirmButton: false });
+      // Con pollitos (20/12): dos recibos, el de Forratuc (si hubo) y el de la Avícola.
+      const pollitos = recibo.cobroPollitos || null;
+      const hayPropio = !pollitos || recibo.recibo;
+      if (hayPropio) imprimir(recibo, { medios: mediosPago, cliente: cli, [campoPersona]: cli });
+      else imprimirReciboAvicola(pollitos, { medios: mediosPago, cliente: cli });
+      const resumen = hayPropio
+        ? ((recibo.imputaciones || []).length
+          ? `Cancela ${recibo.imputaciones.map((i) => i.numero).join(", ")}${aCuenta > 0 ? ` y ${pesos(aCuenta)} a cuenta` : ""}.`
+          : `${pesos(recibo.total)} a cuenta.`)
+        : "";
+      const textoPollitos = pollitos
+        ? `${hayPropio ? "<br/>" : ""}Pollitos: recibo <strong>${pollitos.numero}</strong> de la Avícola por ${pesos(pollitos.total)} (${pollitos.imputaciones.map((i) => i.numero).join(", ")}), en tu caja de pollitos.`
+        : "";
+      if (pollitos && hayPropio) {
+        // El navegador puede frenar una segunda ventana: el de pollitos, con el botón.
+        const r = await Swal.fire({
+          icon: "success", title: `${T.documento} ${recibo.numero} + ${pollitos.numero}`,
+          html: `${resumen}${textoPollitos}<br/><span class="text-muted">Se abrió la impresión del de Forratuc.</span>`,
+          confirmButtonText: "Imprimir el de pollitos", showCancelButton: true, cancelButtonText: "Listo",
+        });
+        if (r.isConfirmed) imprimirReciboAvicola(pollitos, { medios: mediosPago, cliente: cli });
+      } else {
+        Swal.fire({ icon: "success", title: `${T.documento} ${hayPropio ? recibo.numero : pollitos.numero}`, html: `${resumen}${textoPollitos}<br/><span class="text-muted">Se abrió la impresión.</span>`, timer: 3500, showConfirmButton: false });
+      }
       onRegistrado?.(recibo);
     } catch (err) {
       setSaving(false);
@@ -157,7 +208,7 @@ const RegistrarPagoModal = ({
                       {T.saldoEsDeuda
                         ? <>Le debemos: <strong className={saldo > 0 ? "text-danger" : ""}>{pesos(saldo)}</strong></>
                         : <>Saldo actual: <strong className={saldo > 0 ? "text-danger" : ""}>{pesos(saldo ? -saldo : 0)}</strong></>}{/* deuda en negativo (12/12) */}
-                      {total > 0 && <> · queda en <strong>{pesos(saldo - total)}</strong></>}
+                      {totalPropio > 0 && <> · queda en <strong>{pesos(saldo - totalPropio)}</strong></>}
                       {cuenta.saldoAFavor > 0 && <span className="text-success ms-2">(tiene {pesos(cuenta.saldoAFavor)} a favor)</span>}
                     </div>
                   )}
@@ -230,8 +281,47 @@ const RegistrarPagoModal = ({
                       </tbody>
                     </table>
                   )}
+                  {/* Pollitos de la Avícola en el mismo cobro (20/12). */}
+                  {conPollitos && pendientesPollitos.length > 0 && (
+                    <div className="border rounded p-2 mb-2" style={{ background: "#fff8e1" }}>
+                      <div className="fw-semibold small mb-1">
+                        <i className="bi bi-egg me-1"></i>Pollitos que debe en la Avícola
+                        <span className="fw-normal text-muted ms-2">
+                          tildá los que paga ahora: van a un recibo de la Avícola en tu <strong>caja de pollitos</strong> (se rinden aparte; efectivo, Mercado Pago o transferencia)
+                        </span>
+                      </div>
+                      <table className="table table-sm align-middle mb-0">
+                        <tbody>
+                          {pendientesPollitos.map((p) => {
+                            const elegido = imputarPollitos[p._id] !== undefined;
+                            return (
+                              <tr key={p._id} className={elegido ? "" : "text-muted"}>
+                                <td style={{ width: "2rem" }}>
+                                  <input type="checkbox" className="form-check-input" checked={elegido}
+                                    onChange={(e) => tildarPollitos(p, e.target.checked)} />
+                                </td>
+                                <td className="fw-semibold">{p.numero}</td>
+                                <td className="small">{formatearFechaLocal(p.fecha)}</td>
+                                <td className="text-end small">{pesos(p.total)}</td>
+                                <td className="text-end fw-semibold">{pesos(p.pendiente)}</td>
+                                <td className="text-end" style={{ width: "11rem" }}>
+                                  <div className="input-group input-group-sm">
+                                    <span className="input-group-text">$</span>
+                                    <input type="number" min="0" step="0.01" className="form-control text-end"
+                                      value={imputarPollitos[p._id] ?? ""} disabled={!elegido}
+                                      onChange={(e) => setImputarPollitos({ ...imputarPollitos, [p._id]: e.target.value })} />
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                   {total > 0 && (
                     <div className="small text-end">
+                      {totalPollitos > 0 && <span className="me-2">Pollitos <strong>{pesos(totalPollitos)}</strong> ·</span>}
                       Cancela <strong>{pesos(imputado)}</strong>
                       {aCuenta > 0 && <span className="ms-2 text-success">· {pesos(aCuenta)} quedan a cuenta (saldo a favor)</span>}
                       {aCuenta < 0 && <span className="ms-2 text-danger fw-semibold">· se imputan {pesos(-aCuenta)} de más</span>}

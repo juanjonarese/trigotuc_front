@@ -2278,6 +2278,26 @@ export const obtenerCuentaClienteGrupo = async (clienteId) => {
   return handleResponse(response);
 };
 
+// Compensación entre las cuentas de un cliente (2026-12-20, solo superadmin).
+// Disponible: { forratuc|avicola: { aFavor, debe, pendientes[] } }
+export const obtenerCompensacionDisponible = async (clienteId) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes/compensaciones/disponible/${clienteId}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+// data: { cliente, desde, hacia, importe, observaciones }
+export const registrarCompensacion = async (data) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes/compensaciones`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
+
+// Lo pendiente de POLLITOS del cliente en la Avícola, para cobrarlo junto con Forratuc (2026-12-20).
+export const obtenerPollitosClienteForratuc = async (clienteId) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes-forratuc/${clienteId}/pollitos`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
 // ── Cuenta corriente de clientes de la AVÍCOLA (2026-12-03) ─────────────────
 // Saldos del sistema anterior (remitos pendientes al 30/11/2026) + cobros RCA-.
 // En desarrollo: solo superadmin.

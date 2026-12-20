@@ -4,5 +4,7 @@
 export const MEDIOS_TERCERO = [
   { key: "a_proveedor", etiqueta: "Transferencia a proveedor", campos: ["operacion"] },
   { key: "por_cliente", etiqueta: "Pagado por un cliente", campos: ["operacion"] },
+  // Compensación entre las cuentas del cliente (2026-12-20, CMP-).
+  { key: "compensacion", etiqueta: "Compensación", campos: [] },
 ];
 export const conMediosTercero = (medios = []) => [...medios, ...MEDIOS_TERCERO];

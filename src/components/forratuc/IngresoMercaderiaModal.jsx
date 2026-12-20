@@ -17,7 +17,7 @@ import { grupoDeposito, vaEnDeposito } from "../../utils/forratuc/conteoStock";
  */
 let siguiente = 1;
 const renglonVacio = () => ({ id: siguiente++, alimento: "", cantidad: "" });
-const UNIDAD = { bolsa: "bolsas", unidad: "unidades", caja: "cajas", maple: "maples" };
+const UNIDAD = { bolsa: "bolsas", unidad: "unidades", caja: "cajas", maple: "maples", kg: "kg" };
 
 // `registrar` (2026-11-19): Producción guarda por su endpoint, que fija el Depósito Producción.
 const IngresoMercaderiaModal = ({ depositos = [], productos = [], onClose, onGuardado, registrar = registrarIngresoAlimentoForratuc }) => {

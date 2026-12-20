@@ -48,6 +48,10 @@ const seccionDeRuta = (path) => {
     return "granja";
   }
   if (path.startsWith("/reproductores") || path.startsWith("/alimento/silos")) return "reproductores";
+  // Forratuc (20/12): las secciones Ventas y Compras de su menú.
+  if (["/forratuc/mostrador", "/forratuc/caja", "/forratuc/rendicion-pollitos", "/forratuc/cuentas-corrientes",
+    "/forratuc/cobranza", "/forratuc/mora", "/forratuc/clientes", "/rendiciones"].some((r) => path.startsWith(r))) return "ventas";
+  if (path.startsWith("/forratuc/proveedores")) return "compras";
   return null;
 };
 
@@ -297,7 +301,8 @@ const Layout = ({ children }) => {
 
                 {/* Rendiciones pendientes (18/12): lo que cada usuario le debe a la
                     empresa; el superadmin, de todos. Del grupo: sale en todas. */}
-                {tienePermiso("rendiciones") && (
+                {/* En Forratuc va dentro de Ventas (20/12, MenuForratuc). */}
+                {tienePermiso("rendiciones") && claveEmpresa !== "forratuc" && (
                   <a
                     href="#"
                     className={`nav-link d-flex align-items-center gap-2 mb-2 rounded ${

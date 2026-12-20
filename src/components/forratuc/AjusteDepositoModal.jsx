@@ -19,7 +19,7 @@ import { avisarPedidoAjuste } from "../../utils/pedidoAjuste";
  */
 let siguiente = 1;
 const renglonVacio = () => ({ id: siguiente++, alimento: "", cantidad: "" });
-const UNIDAD = { bolsa: "bolsas", unidad: "unidades", caja: "cajas", maple: "maples" };
+const UNIDAD = { bolsa: "bolsas", unidad: "unidades", caja: "cajas", maple: "maples", kg: "kg" };
 const fmt = (n) => Number(n || 0).toLocaleString("es-AR");
 
 const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onClose, onGuardado }) => {

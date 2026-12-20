@@ -13,15 +13,13 @@ import { imprimirHtml } from "../imprimirHtml";
 
 const pesos = (n) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(Number(n || 0));
-// Saldo a la vista (12/12): deuda en negativo, saldo a favor en positivo. Lo que
-// llega es debe − haber (deuda positiva): se da vuelta solo al imprimir.
-const vista = (n) => (n ? -n : 0);
-// Debe y Haber a la vista (18/12, pedido del cliente): el DEBE muestra los cobros
-// (lo que pagó, "+" en verde) y el HABER lo que el cliente debe ("−" en rojo). Por
-// dentro `m.debe` sigue siendo la venta y `m.haber` el cobro: solo cambia el papel.
-export const debeVista = (m) => m.haber || 0;
-export const haberVista = (m) => m.debe || 0;
-export const conSigno = (n, signo) => (n ? `${signo} ${pesos(n)}` : "");
+// Debe y Haber CONTABLES (20/12, pedido del cliente: "lo que vende la empresa va al debe
+// y las cobranzas al haber"; deshace la vuelta del 18/12 y el saldo en negativo del 12/12).
+// El saldo es debe − haber: la deuda en POSITIVO y el saldo a favor se marca "a favor".
+export const saldoTexto = (n) => (n < -0.005 ? `${pesos(-n)} a favor` : pesos(n > 0.005 ? n : 0));
+export const debeVista = (m) => m.debe || 0;
+export const haberVista = (m) => m.haber || 0;
+export const conSigno = (n) => (n ? pesos(n) : "");
 const fecha = (d) => (d ? formatearFechaLocal(d) : "—");
 const dia = (d) => new Date(d).toISOString().slice(0, 10);
 
@@ -119,7 +117,7 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
         </tbody>
       </table>
       ${cuenta.saldoAFavor > 0 ? `<div class="nota">Tiene ${pesos(cuenta.saldoAFavor)} a cuenta (saldo a favor).</div>` : ""}
-      <div class="nota">Saldo de la cuenta: <strong>${pesos(vista(cuenta.saldo))}</strong>.${cuenta.plazoPago == null ? " Sin plazo de pago cargado: la columna de atraso muestra los días desde el comprobante." : ""}</div>`;
+      <div class="nota">Saldo de la cuenta: <strong>${saldoTexto(cuenta.saldo)}</strong>.${cuenta.plazoPago == null ? " Sin plazo de pago cargado: la columna de atraso muestra los días desde el comprobante." : ""}</div>`;
   } else {
     const { saldoAnterior, movimientos, saldoFinal } = movimientosDelPeriodo(cuenta, { desde, hasta });
     const periodo = desde || hasta
@@ -131,21 +129,21 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
       <td>${escapeHtml(fecha(m.fecha))}</td>
       <td>${m.concepto ? escapeHtml(m.concepto) : m.tipo === "presupuesto" ? "Presupuesto" : m.tipo === "comprobante" ? "Remito" : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"} ${escapeHtml(m.numero)}</td>
       <td class="gris">${escapeHtml(detalle(m) || "")}</td>
-      <td class="num debe">${conSigno(debeVista(m), "+")}</td>
-      <td class="num haber">${conSigno(haberVista(m), "−")}</td>
-      <td class="num"><strong>${pesos(vista(m.saldo))}</strong></td>
+      <td class="num debe">${conSigno(debeVista(m))}</td>
+      <td class="num haber">${conSigno(haberVista(m))}</td>
+      <td class="num"><strong>${saldoTexto(m.saldo)}</strong></td>
     </tr>`).join("");
     cuerpo = `${encabezado("RESUMEN DE CUENTA — MOVIMIENTOS", periodo, marca)}
       ${bloqueCliente(cuenta)}
       <table>
         <thead><tr><th>Fecha</th><th>Comprobante</th><th>Detalle</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
         <tbody>
-          ${desde ? `<tr class="anterior"><td colspan="5">Saldo anterior</td><td class="num">${pesos(vista(saldoAnterior))}</td></tr>` : ""}
+          ${desde ? `<tr class="anterior"><td colspan="5">Saldo anterior</td><td class="num">${saldoTexto(saldoAnterior)}</td></tr>` : ""}
           ${filas || `<tr><td colspan="6" class="gris">Sin movimientos en el período.</td></tr>`}
-          <tr class="total"><td colspan="3">Totales del período</td><td class="num debe">${conSigno(totDebe, "+")}</td><td class="num haber">${conSigno(totHaber, "−")}</td><td class="num">${pesos(vista(saldoFinal))}</td></tr>
+          <tr class="total"><td colspan="3">Totales del período</td><td class="num debe">${conSigno(totDebe)}</td><td class="num haber">${conSigno(totHaber)}</td><td class="num">${saldoTexto(saldoFinal)}</td></tr>
         </tbody>
       </table>
-      <div class="nota">Saldo negativo: lo que el cliente debe; positivo: saldo a favor. Saldo de la cuenta hoy: <strong>${pesos(vista(cuenta.saldo))}</strong>.</div>`;
+      <div class="nota">Debe: lo vendido; Haber: lo cobrado. Saldo: lo que el cliente debe. Saldo de la cuenta hoy: <strong>${saldoTexto(cuenta.saldo)}</strong>.</div>`;
   }
   imprimirHtml(documento(`Resumen de cuenta ${cuenta.cliente?.razonSocial || ""}`, `<div>${cuerpo}</div>`));
 };
@@ -157,7 +155,7 @@ export const imprimirInformeMora = (clientes, { diasGracia = 7, filtro = "" } = 
         <span class="gris" style="font-weight:normal">${escapeHtml([c.celular, c.sinPlazo ? "sin plazo" : `plazo ${c.plazoPago} días`, c.tope != null ? `límite ${pesos(c.tope)}` : null].filter(Boolean).join(" · "))}</span></td>
       <td class="num">${c.atrasoMax > 0 ? `${c.atrasoMax} días` : c.sinPlazo ? `${c.antiguedadMax} días*` : "al día"}</td>
       <td class="num">${pesos(c.vencido)}</td>
-      <td class="num">${pesos(vista(c.saldo))}</td>
+      <td class="num">${saldoTexto(c.saldo)}</td>
     </tr>
     ${(c.pendientes || []).map((p) => `<tr>
       <td class="gris">${escapeHtml(fecha(p.fecha))} · ${escapeHtml(p.numero)}</td>
@@ -173,7 +171,7 @@ export const imprimirInformeMora = (clientes, { diasGracia = 7, filtro = "" } = 
       <thead><tr><th colspan="2">Cliente / comprobante</th><th class="num">Atraso</th><th class="num">Vencido</th><th class="num">Saldo</th></tr></thead>
       <tbody>
         ${filas || `<tr><td colspan="5" class="gris">No hay clientes con deuda.</td></tr>`}
-        <tr class="total"><td colspan="3">Total (${clientes.length} clientes)</td><td class="num">${pesos(totVencido)}</td><td class="num">${pesos(vista(totSaldo))}</td></tr>
+        <tr class="total"><td colspan="3">Total (${clientes.length} clientes)</td><td class="num">${pesos(totVencido)}</td><td class="num">${saldoTexto(totSaldo)}</td></tr>
       </tbody>
     </table>
     <div class="nota">Cada comprobante vence a su fecha + el plazo de pago del cliente. Con algo vencido hace más de ${diasGracia} días

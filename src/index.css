@@ -57,3 +57,31 @@ body:has(.modal.show) {
   border-top: 1px solid #ced4da;
   padding-top: 0.5rem;
 }
+
+/* ── App al 90 % en computadora (16/12, pedido del usuario: "la veo muy grande en
+   los monitores; como el zoom del navegador en 90 %"). Bootstrap mide casi todo en
+   rem (letras, botones, campos, márgenes, tablas), así que bajar la letra base del
+   html lo achica todo junto. Lo que está en px fijos se achica acá a mano: el menú
+   (DashboardPage.css, 260 → 234) y el ancho de los modales. En el celular, igual
+   que siempre. Para volver atrás: borrar este bloque. ── */
+@media (min-width: 992px) {
+  html {
+    font-size: 90%;
+  }
+  body .sidebar {
+    width: 234px;
+  }
+  body .main-content {
+    margin-left: 234px;
+    width: calc(100% - 234px);
+  }
+  /* index.css va antes que Bootstrap: selectores más fuertes que los suyos. */
+  .modal .modal-dialog { --bs-modal-width: 450px; }
+  .modal .modal-dialog.modal-sm { --bs-modal-width: 270px; }
+  .modal .modal-dialog.modal-lg,
+  .modal .modal-dialog.modal-xl { --bs-modal-width: 720px; }
+  .modal .modal-dialog.modal-alta { --bs-modal-width: 558px; }
+}
+@media (min-width: 1200px) {
+  .modal .modal-dialog.modal-xl { --bs-modal-width: 1026px; }
+}

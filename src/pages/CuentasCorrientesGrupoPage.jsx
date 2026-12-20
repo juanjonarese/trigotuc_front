@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
 import RegistrarPagoModal from "../components/forratuc/RegistrarPagoModal";
+import CompensarModal from "../components/CompensarModal";
 import { formatearFechaLocal } from "../utils/dateUtils";
 import { escapeHtml } from "../utils/escapeHtml";
 import { exportarTablaExcel } from "../utils/exportarExcel";
@@ -13,7 +14,7 @@ import { conMediosTercero } from "../utils/pagoTercero";
 // Advertencias de crédito (14/12): las de la empresa filtrada (o todas) + la de entre las dos.
 const advertenciasDe = (lista, empresa) => (lista || []).filter((a) => !empresa || !a.empresa || a.empresa === empresa);
 import { imprimirPresupuestoForratuc, imprimirReciboForratuc } from "../utils/forratuc/imprimirForratuc";
-import { imprimirResumenCuenta, movimientosDelPeriodo, debeVista, haberVista, conSigno } from "../utils/forratuc/imprimirCuentaForratuc";
+import { imprimirResumenCuenta, movimientosDelPeriodo, debeVista, haberVista, conSigno, saldoTexto } from "../utils/forratuc/imprimirCuentaForratuc";
 import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
 import {
   obtenerClientes,
@@ -31,6 +32,8 @@ import {
   anularCobroAvicola,
   anularComprobanteAvicola,
   ponerPreciosComprobanteAvicola,
+
+
 } from "../services/api";
 
 /**
@@ -56,10 +59,8 @@ import {
 const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 const redondear = (n) => Math.round(n * 100) / 100;
 const colorSaldo = (s) => (s > 0 ? "text-danger" : s < 0 ? "text-success" : "");
-// Signo del saldo A LA VISTA (12/12, pedido del usuario): la deuda va en NEGATIVO
-// y el saldo a favor en POSITIVO. Por dentro (back y cálculos) el saldo sigue
-// siendo debe − haber (deuda positiva): solo se da vuelta al mostrarlo.
-const vista = (n) => (n ? -n : 0);
+// Saldo CONTABLE (20/12, pedido del cliente): debe − haber, la deuda en positivo y el
+// saldo a favor marcado "a favor" (del 12/12 al 20/12 la deuda iba en negativo).
 // El nombre de arriba del papel del resumen.
 const MARCA = { avicola: "TRIGOTUC AVÍCOLA", forratuc: "FORRATUC" };
 
@@ -180,6 +181,15 @@ const CuentasClientes = ({ selector = null }) => {
     if (clienteSel) cargarCuenta(clienteSel);
   };
 
+  // ── Compensación entre las cuentas del cliente (2026-12-20, solo superadmin) ──
+  // El saldo a favor en una empresa cancela lo que debe en la otra (CMP-). Sin plata
+  // ni caja; se anula desde cualquiera de sus dos movimientos.
+  const esSuperadmin = localStorage.getItem("rolUsuario") === "superadmin";
+  const puedeCompensar = esSuperadmin && !!cuenta && Object.keys(cuenta.porEmpresa || {}).length > 1
+    && Object.entries(cuenta.porEmpresa).some(([e, v]) => v.saldoAFavor > 0.005
+      && Object.entries(cuenta.porEmpresa).some(([o, w]) => o !== e && w.saldo > 0.005));
+  const [compensando, setCompensando] = useState(false);
+
   // ── Listado ──────────────────────────────────────────────────────────────
   // Con una empresa elegida, el saldo es el de esa empresa y salen solo los
   // clientes que tienen movimientos en ella.
@@ -204,8 +214,8 @@ const CuentasClientes = ({ selector = null }) => {
       { header: "Cliente", valor: (s) => s.razonSocial },
       { header: "Código", valor: (s) => s.codigo },
       { header: "CUIT", valor: (s) => s.cuit },
-      ...(empresa ? [] : empresas.map((e) => ({ header: e.nombre, valor: (s) => vista(s.porEmpresa[e.clave]?.saldo ?? 0) }))),
-      { header: empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total", valor: (s) => vista(s.saldoVista) },
+      ...(empresa ? [] : empresas.map((e) => ({ header: e.nombre, valor: (s) => (s.porEmpresa[e.clave]?.saldo ?? 0) || 0 }))),
+      { header: empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total", valor: (s) => (s.saldoVista) || 0 },
     ],
   });
 
@@ -217,7 +227,7 @@ const CuentasClientes = ({ selector = null }) => {
     let saldo = 0;
     // Con un rubro elegido, sus comprobantes y los cobros que les imputan, cada uno con
     // SU PARTE de ese rubro (18/12, `porRubro` del back): así el debe, el haber y el saldo
-    // corrido son del rubro. Lo "a cuenta" de un cobro no es de ningún rubro.
+    // corrido son del rubro. Lo "a cuenta" va al rubro de lo que cancela (20/12, `repartirCobros`).
     // `debeTotal`/`haberTotal`: el importe entero del comprobante (para anular).
     return cuenta.movimientos
       .filter((m) => !empresa || m.empresa === empresa)
@@ -466,10 +476,10 @@ const CuentasClientes = ({ selector = null }) => {
         { header: "Empresa", valor: (m) => nombreEmpresa(m.empresa) },
         { header: "Comprobante", valor: (m) => `${m.concepto} ${m.numero}` },
         { header: "Detalle", valor: detalleResumido },
-        // 18/12: Debe = lo que pagó (+), Haber = lo que debe (−), como pidió el cliente.
+        // 20/12, pedido del cliente: Debe = lo vendido, Haber = lo cobrado, Saldo = debe − haber.
         { header: "Debe", valor: (m) => debeVista(m) },
-        { header: "Haber", valor: (m) => (haberVista(m) ? -haberVista(m) : 0) },
-        { header: "Saldo", valor: (m) => vista(m.saldo) },
+        { header: "Haber", valor: (m) => haberVista(m) },
+        { header: "Saldo", valor: (m) => m.saldo || 0 },
       ],
     }) || Swal.fire("Sin movimientos", "No hay movimientos en ese período.", "info");
   };
@@ -497,6 +507,12 @@ const CuentasClientes = ({ selector = null }) => {
                 {empresasCobro.length > 1 || empresas.length > 1 ? `Pago ${e.nombre}` : "Registrar pago"}
               </button>
             ))}
+            {clienteSel && puedeCompensar && (
+              <button className="btn btn-outline-primary btn-sm" onClick={() => setCompensando(true)}
+                title="Aplicar el saldo a favor de una empresa a lo que debe en la otra (solo Super Admin)">
+                <i className="bi bi-arrow-left-right me-1"></i>Compensar
+              </button>
+            )}
           </div>
         </div>
 
@@ -586,12 +602,11 @@ const CuentasClientes = ({ selector = null }) => {
                             </td>
                             {!empresa && empresas.length > 1 && empresas.map((e) => (
                               <td key={e.clave} className={`text-end small ${colorSaldo(s.porEmpresa[e.clave]?.saldo)}`}>
-                                {s.porEmpresa[e.clave] ? pesos(vista(s.porEmpresa[e.clave].saldo)) : <span className="text-muted">—</span>}
+                                {s.porEmpresa[e.clave] ? saldoTexto(s.porEmpresa[e.clave].saldo) : <span className="text-muted">—</span>}
                               </td>
                             ))}
                             <td className={`text-end fw-bold ${colorSaldo(s.saldoVista)}`}>
-                              {pesos(vista(s.saldoVista))}
-                              {s.saldoVista < 0 && <div className="small fw-normal">a favor</div>}
+                              {saldoTexto(s.saldoVista)}
                               {empresa === "forratuc" && tope != null && <div className="small fw-normal text-muted">tope {pesos(tope)}</div>}
                             </td>
                           </tr>
@@ -639,13 +654,12 @@ const CuentasClientes = ({ selector = null }) => {
                   {!empresa && empresasFiltro.length > 1 && empresasFiltro.map((e) => (
                     <div key={e.clave}>
                       <div className="small text-muted">{e.nombre}</div>
-                      <div className={`fw-semibold ${colorSaldo(cuenta.porEmpresa[e.clave]?.saldo)}`}>{pesos(vista(cuenta.porEmpresa[e.clave]?.saldo))}</div>
+                      <div className={`fw-semibold ${colorSaldo(cuenta.porEmpresa[e.clave]?.saldo)}`}>{saldoTexto(cuenta.porEmpresa[e.clave]?.saldo)}</div>
                     </div>
                   ))}
                   <div>
                     <div className="small text-muted">{empresa ? `Saldo ${nombreEmpresa(empresa)}` : "Saldo total"}</div>
-                    <div className={`fs-4 fw-bold ${colorSaldo(saldoCuenta)}`}>{pesos(vista(saldoCuenta))}</div>
-                    {saldoCuenta < 0 && <div className="small text-success">a favor del cliente</div>}
+                    <div className={`fs-4 fw-bold ${colorSaldo(saldoCuenta)}`}>{saldoTexto(saldoCuenta)}</div>
                   </div>
                 </div>
               </div>
@@ -659,7 +673,7 @@ const CuentasClientes = ({ selector = null }) => {
                       className={`btn text-start border ${rubro === r.key ? "border-dark border-2" : ""}`}
                       style={{ background: r.color, minWidth: 170 }}>
                       <div className="small">{r.nombre}</div>
-                      <div className={`fw-bold ${d > 0.005 ? "text-danger" : "text-muted"}`}>{d > 0.005 ? pesos(vista(d)) : "no debe"}</div>
+                      <div className={`fw-bold ${d > 0.005 ? "text-danger" : "text-muted"}`}>{d > 0.005 ? saldoTexto(d) : "no debe"}</div>
                     </button>
                   );
                 })}
@@ -673,8 +687,8 @@ const CuentasClientes = ({ selector = null }) => {
               {rubro && (
                 <div className="alert alert-light border py-1 small">
                   Mostrando solo <strong>{nombreRubro(rubro)}</strong>: sus comprobantes y los cobros que los cancelan,
-                  con la parte de este rubro. El saldo de la tabla es el del rubro; los pagos "a cuenta" (sin imputar a
-                  un comprobante) no son de ningún rubro y no entran.
+                  con la parte de este rubro. El saldo de la tabla es el del rubro. Lo pagado "a cuenta" cuenta en el
+                  rubro de lo que termina cancelando; lo que sigue a favor sin aplicar no es de ningún rubro.
                 </div>
               )}
 
@@ -752,11 +766,10 @@ const CuentasClientes = ({ selector = null }) => {
                             {(m.rubros || []).map((k) => <BadgeRubro key={k} rubro={k} />)}
                             {detalleMovimiento(m)}
                           </td>
-                          {/* 18/12, pedido del cliente: Debe = lo que pagó (+ verde),
-                              Haber = lo que debe (− rojo). Por dentro no cambia nada. */}
-                          <td className="text-end text-success">{conSigno(debeVista(m), "+")}</td>
-                          <td className="text-end text-danger">{conSigno(haberVista(m), "−")}</td>
-                          <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{pesos(vista(m.saldo))}</td>
+                          {/* 20/12, pedido del cliente: Debe = lo vendido, Haber = lo cobrado (verde). */}
+                          <td className="text-end">{conSigno(debeVista(m))}</td>
+                          <td className="text-end text-success">{conSigno(haberVista(m))}</td>
+                          <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{saldoTexto(m.saldo)}</td>
                           <td className="text-end text-nowrap">
                             {puedeImprimir(m) && (
                               <button className="btn btn-sm btn-outline-secondary me-1" title="Imprimir" onClick={() => imprimirMovimiento(m)}>
@@ -852,6 +865,13 @@ const CuentasClientes = ({ selector = null }) => {
             </div>
           </div>
         ))}
+
+        {/* ══ MODAL: COMPENSAR (20/12, solo superadmin) ══ */}
+        {compensando && clienteSel && (
+          <CompensarModal clienteId={clienteSel} clienteNombre={cuenta?.cliente?.razonSocial}
+            onClose={() => setCompensando(false)}
+            onHecho={() => { setCompensando(false); refrescar(); }} />
+        )}
 
         {/* ══ MODAL: REGISTRAR PAGO (de una empresa) ══ */}
         {cobro && (
