@@ -379,8 +379,8 @@ const CuentasClientes = ({ selector = null }) => {
     return RUBRO_CLASE[l.clase] || "Otros";
   };
   // 21/12, pedido del usuario ("si no, no pueden controlar las cuentas"): el CONTENIDO del
-  // comprobante, producto por producto con su cantidad y sin precios; el cobro, con los
-  // medios y lo que cancela.
+  // comprobante, renglón por renglón: cantidad (sin la unidad), descripción y el PRECIO a la
+  // par ("1 FILETE CLASE A $ 15.000,00"); el cobro, con los medios y lo que cancela.
   const detalleResumido = (m) => {
     const d = m.documento;
     if (m.tipo === "cobro") {
@@ -391,20 +391,22 @@ const CuentasClientes = ({ selector = null }) => {
     }
     const grupos = new Map();
     for (const l of d.lineas || []) {
-      const rubro = rubroDeLinea(m, l);
-      if (!rubro) continue;
-      // El flete no suma cantidad: es un cargo.
-      if (rubro === "Flete") { grupos.set("flete", { texto: "Flete" }); continue; }
-      const descripcion = l.descripcion || l.producto || rubro;
-      const unidad = l.unidad || "";
-      const k = `${descripcion}|${unidad}`;
-      const g = grupos.get(k) || { descripcion, unidad, cantidad: 0 };
-      g.cantidad += Number(l.cantidad) || 0;
+      if (!rubroDeLinea(m, l)) continue;
+      const descripcion = l.descripcion || l.producto || "";
+      const precio = l.precioUnitario ?? null;
+      // Mismo producto y mismo precio: un solo renglón con la cantidad sumada.
+      const k = `${descripcion}|${precio}`;
+      const g = grupos.get(k) || { descripcion, precio, cantidad: 0, conCantidad: false };
+      if (l.cantidad != null) { g.cantidad += Number(l.cantidad) || 0; g.conCantidad = true; }
       grupos.set(k, g);
     }
     if (!grupos.size) return d.observaciones || "";
     return [...grupos.values()]
-      .map((g) => g.texto || `${g.cantidad.toLocaleString("es-AR", { maximumFractionDigits: 2 })} ${g.unidad} ${g.descripcion}`.replace(/\s+/g, " "))
+      .map((g) => [
+        g.conCantidad ? g.cantidad.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : "",
+        g.descripcion,
+        g.precio != null ? pesos(g.precio) : m.empresa === "avicola" ? "(sin precio)" : "",
+      ].filter(Boolean).join(" "))
       .join(" · ");
   };
 
@@ -452,7 +454,7 @@ const CuentasClientes = ({ selector = null }) => {
   });
   const marca = empresa ? MARCA[empresa] : empresas.map((e) => MARCA[e.clave]).join(" · ");
   const resumen = (modo) =>
-    imprimirResumenCuenta(cuentaParaResumen(), { modo, desde, hasta, marca, detalle: (m) => conEmpresa(detalleResumido(m), m.empresa) });
+    imprimirResumenCuenta(cuentaParaResumen(), { modo, desde, hasta, marca, detalle: detalleResumido });
 
   const excelResumen = (modo) => {
     const nombre = String(cuenta.cliente.razonSocial || "cliente").replace(/[^\w]+/g, "_").slice(0, 30);

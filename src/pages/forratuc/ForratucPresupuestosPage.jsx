@@ -69,7 +69,7 @@ const redondear = (n) => Math.round(n * 100) / 100;
 
 // Cómo se cuenta cada producto en el renglón (la cantidad) según su rubro / unidad.
 const UNIDAD_CANTIDAD = { pollo: "cajones", trozado: "cajas" };
-const UNIDAD_PLURAL = { maple: "maples", pollito: "pollitos", bolsa: "bolsas", unidad: "unidades", caja: "cajas", kg: "kg" };
+const UNIDAD_PLURAL = { maple: "maples", bandeja: "bandejas", pollito: "pollitos", bolsa: "bolsas", unidad: "unidades", caja: "cajas", kg: "kg" };
 // El precio, por qué unidad (desde el 19/11 el pollo va por cajón y el trozado por caja).
 const ETIQUETA_UNIDAD_PRECIO = { cajon: "cajón", kg: "kg" };
 const unidadPrecioDe = (p) => ETIQUETA_UNIDAD_PRECIO[p?.unidadVenta] || p?.unidadVenta || "";
@@ -311,7 +311,7 @@ const ForratucPresupuestosPage = () => {
   const gruposProductos = useMemo(() => {
     const titulo = {
       pollo: "Pollo entero (precio por cajón)", trozado: "Trozado (precio por caja)",
-      huevo: "Huevo (por maple)", pollito: "Pollitos", alimento: "Alimento balanceado", otros: "Otros",
+      huevo: "Huevos", pollito: "Pollitos", alimento: "Alimento balanceado", otros: "Otros",
     };
     const porRubro = new Map();
     // Los de un rubro creado por el usuario (25/11), con su nombre.
