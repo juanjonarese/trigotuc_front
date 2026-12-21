@@ -14,7 +14,7 @@ import { conMediosTercero } from "../utils/pagoTercero";
 // Advertencias de crédito (14/12): las de la empresa filtrada (o todas) + la de entre las dos.
 const advertenciasDe = (lista, empresa) => (lista || []).filter((a) => !empresa || !a.empresa || a.empresa === empresa);
 import { imprimirPresupuestoForratuc, imprimirReciboForratuc } from "../utils/forratuc/imprimirForratuc";
-import { imprimirResumenCuenta, movimientosDelPeriodo, debeVista, haberVista, conSigno, saldoTexto } from "../utils/forratuc/imprimirCuentaForratuc";
+import { imprimirResumenCuenta, movimientosDelPeriodo, debeVista, haberVista, conSigno, saldoTexto, siglaComprobante } from "../utils/forratuc/imprimirCuentaForratuc";
 import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
 import {
   obtenerClientes,
@@ -378,26 +378,33 @@ const CuentasClientes = ({ selector = null }) => {
     }
     return RUBRO_CLASE[l.clase] || "Otros";
   };
+  // 21/12, pedido del usuario ("si no, no pueden controlar las cuentas"): el CONTENIDO del
+  // comprobante, producto por producto con su cantidad y sin precios; el cobro, con los
+  // medios y lo que cancela.
   const detalleResumido = (m) => {
     const d = m.documento;
     if (m.tipo === "cobro") {
       if (d.origen === "saldo_inicial") return d.observaciones || "";
-      return (d.pagos || []).map((p) => nombreMedio(m, p)).join(" + ");
+      const ms = (d.pagos || []).map((p) => nombreMedio(m, p)).join(" + ");
+      const imp = (d.imputaciones || []).map((i) => i.numero).join(", ");
+      return imp ? `${ms} — cancela ${imp}` : ms;
     }
     const grupos = new Map();
     for (const l of d.lineas || []) {
       const rubro = rubroDeLinea(m, l);
       if (!rubro) continue;
       // El flete no suma cantidad: es un cargo.
-      const unidad = rubro === "Flete" ? "" : l.unidad || "";
-      const k = `${rubro}|${unidad}`;
-      const g = grupos.get(k) || { rubro, unidad, cantidad: 0 };
+      if (rubro === "Flete") { grupos.set("flete", { texto: "Flete" }); continue; }
+      const descripcion = l.descripcion || l.producto || rubro;
+      const unidad = l.unidad || "";
+      const k = `${descripcion}|${unidad}`;
+      const g = grupos.get(k) || { descripcion, unidad, cantidad: 0 };
       g.cantidad += Number(l.cantidad) || 0;
       grupos.set(k, g);
     }
     if (!grupos.size) return d.observaciones || "";
     return [...grupos.values()]
-      .map((g) => (g.unidad ? `${g.rubro} ${g.cantidad.toLocaleString("es-AR", { maximumFractionDigits: 2 })} ${g.unidad}` : g.rubro))
+      .map((g) => g.texto || `${g.cantidad.toLocaleString("es-AR", { maximumFractionDigits: 2 })} ${g.unidad} ${g.descripcion}`.replace(/\s+/g, " "))
       .join(" · ");
   };
 
@@ -475,7 +482,7 @@ const CuentasClientes = ({ selector = null }) => {
       columnas: [
         { header: "Fecha", valor: (m) => formatearFechaLocal(m.fecha) },
         { header: "Empresa", valor: (m) => nombreEmpresa(m.empresa) },
-        { header: "Comprobante", valor: (m) => `${m.concepto} ${m.numero}` },
+        { header: "Comprobante", valor: siglaComprobante },
         { header: "Detalle", valor: detalleResumido },
         // 20/12, pedido del cliente: Debe = lo vendido, Haber = lo cobrado, Saldo = debe − haber.
         { header: "Debe", valor: (m) => debeVista(m) },

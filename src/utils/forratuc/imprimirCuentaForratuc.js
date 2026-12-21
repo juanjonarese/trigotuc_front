@@ -18,6 +18,18 @@ const pesos = (n) =>
 // El saldo es debe − haber: la deuda en POSITIVO y el saldo a favor con signo NEGATIVO
 // (21/12, pedido del usuario; del 20/12 al 21/12 decía "a favor").
 export const saldoTexto = (n) => pesos(Math.abs(n || 0) > 0.005 ? n : 0);
+// En el papel y el Excel el saldo lleva el color de su signo (21/12): positivo verde, negativo rojo.
+const claseSaldo = (n) => (n > 0.005 ? "debe" : n < -0.005 ? "haber" : "");
+// El comprobante, solo con su SIGLA y número (21/12, pedido del usuario: "no el resto de textos").
+// Los números que ya traen la sigla (REC-, RCA-, OCF-, OCP-, CMP-…) van tal cual.
+const SIGLAS = { Presupuesto: "PRE", Remito: "REM", Recibo: "REC", "Saldo a favor": "SAF", "Orden de carga": "OCF", "Orden de pollitos": "OCP", "Compensación": "CMP" };
+export const siglaComprobante = (m) => {
+  const numero = String(m.numero || "");
+  if (/^[A-ZÁÉÍÓÚÑ]{2,}/i.test(numero)) return numero;
+  const concepto = m.concepto || (m.tipo === "presupuesto" ? "Presupuesto" : m.tipo === "comprobante" ? "Remito"
+    : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo");
+  return `${SIGLAS[concepto] || concepto} ${numero}`.trim();
+};
 export const debeVista = (m) => m.debe || 0;
 export const haberVista = (m) => m.haber || 0;
 export const conSigno = (n) => (n ? pesos(n) : "");
@@ -128,20 +140,20 @@ export const imprimirResumenCuenta = (cuenta, { modo = "movimientos", desde, has
     const totHaber = movimientos.reduce((a, m) => a + haberVista(m), 0);
     const filas = movimientos.map((m) => `<tr>
       <td>${escapeHtml(fecha(m.fecha))}</td>
-      <td>${m.concepto ? escapeHtml(m.concepto) : m.tipo === "presupuesto" ? "Presupuesto" : m.tipo === "comprobante" ? "Remito" : m.documento?.origen === "saldo_inicial" ? "Saldo a favor" : "Recibo"} ${escapeHtml(m.numero)}</td>
+      <td style="white-space:nowrap">${escapeHtml(siglaComprobante(m))}</td>
       <td class="gris">${escapeHtml(detalle(m) || "")}</td>
       <td class="num debe">${conSigno(debeVista(m))}</td>
       <td class="num haber">${conSigno(haberVista(m))}</td>
-      <td class="num"><strong>${saldoTexto(m.saldo)}</strong></td>
+      <td class="num ${claseSaldo(m.saldo)}"><strong>${saldoTexto(m.saldo)}</strong></td>
     </tr>`).join("");
     cuerpo = `${encabezado("RESUMEN DE CUENTA — MOVIMIENTOS", periodo, marca)}
       ${bloqueCliente(cuenta)}
       <table>
         <thead><tr><th>Fecha</th><th>Comprobante</th><th>Detalle</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
         <tbody>
-          ${desde ? `<tr class="anterior"><td colspan="5">Saldo anterior</td><td class="num">${saldoTexto(saldoAnterior)}</td></tr>` : ""}
+          ${desde ? `<tr class="anterior"><td colspan="5">Saldo anterior</td><td class="num ${claseSaldo(saldoAnterior)}">${saldoTexto(saldoAnterior)}</td></tr>` : ""}
           ${filas || `<tr><td colspan="6" class="gris">Sin movimientos en el período.</td></tr>`}
-          <tr class="total"><td colspan="3">Totales del período</td><td class="num debe">${conSigno(totDebe)}</td><td class="num haber">${conSigno(totHaber)}</td><td class="num">${saldoTexto(saldoFinal)}</td></tr>
+          <tr class="total"><td colspan="3">Totales del período</td><td class="num debe">${conSigno(totDebe)}</td><td class="num haber">${conSigno(totHaber)}</td><td class="num ${claseSaldo(saldoFinal)}">${saldoTexto(saldoFinal)}</td></tr>
         </tbody>
       </table>
       <div class="nota">Debe: lo vendido; Haber: lo cobrado. Saldo: lo que el cliente debe. Saldo de la cuenta hoy: <strong>${saldoTexto(cuenta.saldo)}</strong>.</div>`;
