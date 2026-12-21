@@ -58,7 +58,8 @@ import {
 
 const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 const redondear = (n) => Math.round(n * 100) / 100;
-const colorSaldo = (s) => (s > 0 ? "text-danger" : s < 0 ? "text-success" : "");
+// 21/12, pedido del usuario: saldo positivo (deuda) en verde, negativo (a favor) en rojo, como el signo.
+const colorSaldo = (s) => (s > 0.005 ? "text-success" : s < -0.005 ? "text-danger" : "");
 // Saldo CONTABLE (20/12, pedido del cliente): debe − haber, la deuda en positivo y el
 // saldo a favor con signo negativo (21/12; del 20/12 al 21/12 decía "a favor").
 // El nombre de arriba del papel del resumen.
@@ -673,7 +674,7 @@ const CuentasClientes = ({ selector = null }) => {
                       className={`btn text-start border ${rubro === r.key ? "border-dark border-2" : ""}`}
                       style={{ background: r.color, minWidth: 170 }}>
                       <div className="small">{r.nombre}</div>
-                      <div className={`fw-bold ${d > 0.005 ? "text-danger" : "text-muted"}`}>{d > 0.005 ? saldoTexto(d) : "no debe"}</div>
+                      <div className={`fw-bold ${d > 0.005 ? "text-success" : "text-muted"}`}>{d > 0.005 ? saldoTexto(d) : "no debe"}</div>
                     </button>
                   );
                 })}
