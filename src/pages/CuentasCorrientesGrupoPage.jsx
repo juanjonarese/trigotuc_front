@@ -60,7 +60,7 @@ const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency",
 const redondear = (n) => Math.round(n * 100) / 100;
 const colorSaldo = (s) => (s > 0 ? "text-danger" : s < 0 ? "text-success" : "");
 // Saldo CONTABLE (20/12, pedido del cliente): debe − haber, la deuda en positivo y el
-// saldo a favor marcado "a favor" (del 12/12 al 20/12 la deuda iba en negativo).
+// saldo a favor con signo negativo (21/12; del 20/12 al 21/12 decía "a favor").
 // El nombre de arriba del papel del resumen.
 const MARCA = { avicola: "TRIGOTUC AVÍCOLA", forratuc: "FORRATUC" };
 
@@ -766,9 +766,10 @@ const CuentasClientes = ({ selector = null }) => {
                             {(m.rubros || []).map((k) => <BadgeRubro key={k} rubro={k} />)}
                             {detalleMovimiento(m)}
                           </td>
-                          {/* 20/12, pedido del cliente: Debe = lo vendido, Haber = lo cobrado (verde). */}
-                          <td className="text-end">{conSigno(debeVista(m))}</td>
-                          <td className="text-end text-success">{conSigno(haberVista(m))}</td>
+                          {/* 20/12, pedido del cliente: Debe = lo vendido, Haber = lo cobrado.
+                              21/12: el Debe en verde y el Haber en rojo. */}
+                          <td className="text-end text-success">{conSigno(debeVista(m))}</td>
+                          <td className="text-end text-danger">{conSigno(haberVista(m))}</td>
                           <td className={`text-end fw-semibold ${colorSaldo(m.saldo)}`}>{saldoTexto(m.saldo)}</td>
                           <td className="text-end text-nowrap">
                             {puedeImprimir(m) && (

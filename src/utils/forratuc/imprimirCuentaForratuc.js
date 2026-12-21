@@ -15,8 +15,9 @@ const pesos = (n) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(Number(n || 0));
 // Debe y Haber CONTABLES (20/12, pedido del cliente: "lo que vende la empresa va al debe
 // y las cobranzas al haber"; deshace la vuelta del 18/12 y el saldo en negativo del 12/12).
-// El saldo es debe − haber: la deuda en POSITIVO y el saldo a favor se marca "a favor".
-export const saldoTexto = (n) => (n < -0.005 ? `${pesos(-n)} a favor` : pesos(n > 0.005 ? n : 0));
+// El saldo es debe − haber: la deuda en POSITIVO y el saldo a favor con signo NEGATIVO
+// (21/12, pedido del usuario; del 20/12 al 21/12 decía "a favor").
+export const saldoTexto = (n) => pesos(Math.abs(n || 0) > 0.005 ? n : 0);
 export const debeVista = (m) => m.debe || 0;
 export const haberVista = (m) => m.haber || 0;
 export const conSigno = (n) => (n ? pesos(n) : "");
