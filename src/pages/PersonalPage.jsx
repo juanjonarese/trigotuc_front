@@ -24,7 +24,7 @@ const PersonalPage = () => {
     emailUsuario: "",
     telefonoUsuario: "",
     contraseniaUsuario: "",
-    rolUsuario: "administracion_frigorifico",
+    rolUsuario: "frigorifico",
     empresas: ["avicola"],
   });
   // Empresas del grupo (2026-10-16). Desde el 2026-10-26 se tildan en CUALQUIER
@@ -110,7 +110,7 @@ const PersonalPage = () => {
         contraseniaUsuario: "",
         // Era "compras", un rol que ya no existe: el select mostraba otro y el
         // alta rebotaba si no lo tocabas.
-        rolUsuario: "administracion_frigorifico",
+        rolUsuario: "frigorifico",
         empresas: ["avicola"],
         permisos: null,
       });
@@ -129,7 +129,7 @@ const PersonalPage = () => {
       emailUsuario: "",
       telefonoUsuario: "",
       contraseniaUsuario: "",
-      rolUsuario: "administracion_frigorifico",
+      rolUsuario: "frigorifico",
       empresas: ["avicola"],
       permisos: null,
     });
@@ -685,8 +685,6 @@ const PersonalPage = () => {
                             onChange={handleChange}
                             required
                           >
-                            <option value="administracion_frigorifico">Administración Frigorífico (Clientes, camiones, despachos)</option>
-                            <option value="administracion_granja">Administración Granja (Clientes, camiones, granja)</option>
                             <option value="frigorifico">Frigorífico (Lotes y envíos cámara)</option>
                             <option value="granja">Granja (Ingreso pollitos, galpones, datos semanales)</option>
                             <option value="reproductoras">Reproductoras (Planteles, recolección, remitos, incubadora)</option>
@@ -697,8 +695,6 @@ const PersonalPage = () => {
                           </select>
                           <div className="form-text">
                             <small>
-                              <strong>Administración Frigorífico:</strong> Clientes, camiones, stock, despachos y envíos cámara. <br />
-                              <strong>Administración Granja:</strong> Clientes, camiones, ingreso de pollitos, galpones, órdenes de carga y recepción. <br />
                               <strong>Frigorífico:</strong> Carga de lotes y envíos entre cámaras. <br />
                               <strong>Cámaras:</strong> Registro de entregas de mercadería. <br />
                               <strong>Admin:</strong> Todo lo del Super Admin salvo dar de alta usuarios y resetear Reproductoras. <br />

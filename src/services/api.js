@@ -2466,3 +2466,17 @@ export const saldarFaltanteCaja = async (caja, id, nota) =>
   handleResponse(await fetch(`${API_URL}/rendiciones/cajas/${caja}/${id}/saldar`, {
     method: "POST", headers: getAuthHeaders(), body: JSON.stringify({ nota }),
   }));
+// Cobranzas a rendir (21/12). Solo superadmin: cobros = [{ empresa: "forratuc" | "avicola", id }].
+export const rendirCobranzas = async (cobros, nota) =>
+  handleResponse(await fetch(`${API_URL}/rendiciones/cobros/rendir`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify({ cobros, nota }),
+  }));
+export const deshacerRendicionCobranza = async (empresa, id) =>
+  handleResponse(await fetch(`${API_URL}/rendiciones/cobros/${empresa}/${id}/deshacer`, {
+    method: "POST", headers: getAuthHeaders(),
+  }));
+// Historial de las rendidas: { desde, hasta } "AAAA-MM-DD" (por defecto, los últimos 30 días).
+export const obtenerCobranzasRendidas = async ({ desde, hasta } = {}) => {
+  const q = new URLSearchParams(Object.entries({ desde, hasta }).filter(([, v]) => v));
+  return handleResponse(await fetch(`${API_URL}/rendiciones/cobros/rendidos?${q}`, { headers: getAuthHeaders() }));
+};
