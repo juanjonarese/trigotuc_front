@@ -10,10 +10,9 @@ import { escapeHtml } from "../utils/escapeHtml";
 
 /**
  * Rendiciones pendientes (2026-12-18, pedido del usuario): lo que cada usuario le
- * debe a la empresa por lo que vendió fuera de los presupuestos de Forratuc.
- *   · Vendido sin cobrar: las órdenes de carga de pollitos y de pollo faenado que
- *     EMITIÓ, con lo que el cliente todavía no pagó.
- *   · Cobrado sin rendir: el efectivo de sus cajas abiertas (Forratuc y pollitos)
+ * debe a la empresa. Lo vendido sin cobrar SALIÓ el 21/12 (pedido del usuario: "eso
+ * ya lo vemos en la cuenta corriente").
+ *   · Cajas: el efectivo de sus cajas abiertas (Forratuc y pollitos)
  *     y los faltantes de las cerradas (los salda el superadmin).
  * Cada uno ve lo suyo; el superadmin (o quien tenga "rendiciones.todas"), todos.
  *
@@ -205,7 +204,7 @@ const Rendidas = ({ puedeDeshacer, alCambiar }) => {
 };
 
 const Tarjeta = ({ titulo, valor, clase = "", ayuda }) => (
-  <div className="col-6 col-md-3">
+  <div className="col-12 col-sm-4">
     <div className="card h-100 shadow-sm">
       <div className="card-body py-2">
         <div className="small text-muted">{titulo}</div>
@@ -215,42 +214,6 @@ const Tarjeta = ({ titulo, valor, clase = "", ayuda }) => (
     </div>
   </div>
 );
-
-const Ventas = ({ ventas }) => {
-  if (!ventas.length) return <p className="text-muted small mb-0">No tiene ventas sin cobrar.</p>;
-  return (
-    <div className="table-responsive">
-      <table className="table table-sm align-middle mb-0">
-        <thead className="table-light">
-          <tr>
-            <th>Orden</th><th>Fecha</th><th>Cliente</th><th>Vence</th>
-            <th className="text-end">Total</th><th className="text-end">Pagado</th><th className="text-end">Falta</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ventas.map((v) => (
-            <tr key={v.id}>
-              <td>
-                <span className={`badge me-1 ${v.tipo === "pollitos" ? "bg-warning text-dark" : "bg-info text-dark"}`}>
-                  {v.tipo === "pollitos" ? "Pollitos" : "Faenado"}
-                </span>
-                {v.numero}
-              </td>
-              <td>{fecha(v.fecha)}</td>
-              <td>{v.cliente.nombre}</td>
-              <td className={v.vencido ? "text-danger fw-semibold" : ""}>
-                {fecha(v.vencimiento)}{v.vencido && " · vencida"}
-              </td>
-              <td className="text-end">{v.sinPrecio ? <span className="badge bg-secondary">sin precio</span> : pesos(v.total)}</td>
-              <td className="text-end">{pesos(v.pagado)}</td>
-              <td className="text-end fw-semibold">{v.sinPrecio ? "—" : pesos(v.pendiente)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-};
 
 const Cajas = ({ cajas, puedeSaldar, onSaldar }) => {
   if (!cajas.length) return <p className="text-muted small mb-0">No tiene cajas abiertas ni faltantes.</p>;
@@ -371,8 +334,8 @@ const RendicionesPendientesPage = () => {
             <h1 className="h3 mb-0"><i className="bi bi-cash-coin me-2"></i>Rendiciones pendientes</h1>
             <p className="text-muted small mb-0">
               {varios
-                ? "Lo que cada usuario le debe a la empresa: las cobranzas que todavía no rindió, lo que vendió con órdenes de carga sin cobrar y los faltantes de caja."
-                : "Tus cobranzas que todavía no rendiste, lo que vendiste con órdenes de carga sin cobrar y los faltantes de caja."}
+                ? "Lo que cada usuario le debe a la empresa: las cobranzas que todavía no rindió y los faltantes de caja."
+                : "Tus cobranzas que todavía no rendiste y los faltantes de caja."}
             </p>
           </div>
           <button className="btn btn-outline-secondary btn-sm" onClick={cargar} disabled={loading}>
@@ -387,12 +350,10 @@ const RendicionesPendientesPage = () => {
             <div className="row g-2 mb-3">
               <Tarjeta titulo="Total adeudado" valor={datos?.totales.total} clase="text-danger" />
               <Tarjeta titulo="Cobranzas sin rendir" valor={datos?.totales.cobros} ayuda="Avícola y Forratuc, todos los medios" />
-              <Tarjeta titulo="Vendido sin cobrar" valor={datos?.totales.sinCobrar}
-                ayuda={datos?.totales.vencido > 0 ? `vencido ${pesos(datos.totales.vencido)}` : "órdenes de pollitos y faenado"} />
               <Tarjeta titulo="Faltantes de caja" valor={datos?.totales.faltantes} ayuda="cajas cerradas con menos plata" />
             </div>
 
-            {!usuarios.some((u) => u.totales.total > 0 || u.totales.sinPrecio > 0) && (
+            {!usuarios.some((u) => u.totales.total > 0) && (
               <div className="alert alert-success"><i className="bi bi-check-circle me-2"></i>No hay rendiciones pendientes.</div>
             )}
 
@@ -411,10 +372,7 @@ const RendicionesPendientesPage = () => {
                     </div>
                     <div className="d-flex flex-wrap gap-3 small">
                       <span>Cobranzas sin rendir: <b>{pesos(u.totales.cobros)}</b>{u.totales.cantidadCobros > 0 && ` (${u.totales.cantidadCobros})`}</span>
-                      <span>Sin cobrar: <b>{pesos(u.totales.sinCobrar)}</b></span>
-                      {u.totales.vencido > 0 && <span className="text-danger">Vencido: <b>{pesos(u.totales.vencido)}</b></span>}
                       {u.totales.faltantes > 0 && <span>Faltantes de caja: <b>{pesos(u.totales.faltantes)}</b></span>}
-                      {u.totales.sinPrecio > 0 && <span className="badge bg-secondary">{u.totales.sinPrecio} sin precio</span>}
                       <span className="text-danger">Total: <b>{pesos(u.totales.total)}</b></span>
                     </div>
                   </div>
@@ -428,8 +386,6 @@ const RendicionesPendientesPage = () => {
                         Los faltantes de las cerradas sí suman al total.
                       </p>
                       <Cajas cajas={u.cajas} puedeSaldar={esSuper} onSaldar={saldar} />
-                      <h6 className="text-muted mt-3">Vendido sin cobrar</h6>
-                      <Ventas ventas={u.ventas} />
                     </div>
                   )}
                 </div>
