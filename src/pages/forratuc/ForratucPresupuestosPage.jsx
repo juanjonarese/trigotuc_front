@@ -1455,6 +1455,18 @@ const ForratucPresupuestosPage = () => {
                   <label className="form-label small mb-1">Hasta</label>
                   <input type="date" className="form-control form-control-sm" value={hasta} onChange={(e) => setHasta(e.target.value)} />
                 </div>
+                {/* Un día exacto (22/12): pone Desde y Hasta juntos. El listado trae
+                    hasta 500, y con un rango largo los días viejos no llegaban a salir. */}
+                <div>
+                  <label className="form-label small mb-1" htmlFor="dia-exacto">Día exacto</label>
+                  <input type="date" id="dia-exacto" className="form-control form-control-sm" title="Ver un solo día"
+                    value={desde === hasta ? desde : ""}
+                    onChange={(e) => {
+                      if (!e.target.value) return;
+                      setDesde(e.target.value);
+                      setHasta(e.target.value);
+                    }} />
+                </div>
                 <div style={{ minWidth: 220 }}>
                   <label className="form-label small mb-1">Cliente</label>
                   <div className="input-group input-group-sm">
