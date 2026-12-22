@@ -3,10 +3,12 @@ import {
   obtenerEnviosPollitosMostrador,
   crearEnvioPollitosMostrador,
   anularEnvioPollitosMostrador,
+  obtenerOrdenesCargaPollitos,
 } from "../services/api";
 import { formatearFechaLocal, ajustarFechaParaGuardar, obtenerFechaHoy } from "../utils/dateUtils";
 import { formatearNumero } from "../utils/reproductoresUtils";
 import Swal from "sweetalert2";
+import { escapeHtml } from "../utils/escapeHtml";
 
 /**
  * Envío de pollitos al MOSTRADOR (2026-10-10). El mostrador vende pollitos de un
@@ -18,7 +20,27 @@ import Swal from "sweetalert2";
  * el mismo número que la tarjeta de stock de arriba. El back valida igual.
  *
  * Un envío se anula solo si el mostrador no vendió nada de él.
+ *
+ * Aviso del camión (2026-12-21, pedido del usuario): el 17/12 se mandaron 30.650
+ * pollitos con un envío Y con el camión VP-0001 (órdenes de carga con retiro en la
+ * Forrajería), contados dos veces. Al confirmar, si ese día ya salieron órdenes a la
+ * Forrajería, la confirmación lo dice con los números (deja enviar igual).
  */
+const diaLocal = (f) => (f ? new Date(f).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Tucuman" }) : null);
+
+// Las órdenes de carga (no anuladas) con retiro en la Forrajería emitidas o entregadas ese día.
+const ordenesForrajeriaDelDia = async (dia) => {
+  try {
+    const ordenes = await obtenerOrdenesCargaPollitos();
+    return (Array.isArray(ordenes) ? ordenes : []).filter((o) =>
+      o.estado !== "anulada" && o.puntoRetiro === "forrajeria" &&
+      (diaLocal(o.fechaEmision) === dia || diaLocal(o.fechaEntrega) === dia));
+  } catch {
+    return []; // si no se puede leer, se confirma como siempre
+  }
+};
+
+
 const EnviosPollitosMostrador = ({ libre = 0, onCambio }) => {
   const [envios, setEnvios] = useState([]);
   const [cantidad, setCantidad] = useState("");
@@ -45,13 +67,28 @@ const EnviosPollitosMostrador = ({ libre = 0, onCambio }) => {
   const enviar = async (e) => {
     e.preventDefault();
     if (pedidos <= 0 || excede || noEntero) return;
+    setSaving(true);
+    const delDia = await ordenesForrajeriaDelDia(fecha);
+    setSaving(false);
+    const yaSalieron = delDia.reduce((a, o) => a + (o.cantidadReal ?? o.cantidad ?? 0), 0);
+    const camiones = [...new Set(delDia.map((o) => o.viaje?.numero).filter(Boolean))];
+    const aviso = yaSalieron > 0
+      ? `<div class="alert alert-warning text-start mt-3 mb-0">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>
+          Ese día ya salieron <b>${formatearNumero(yaSalieron)} pollitos</b> a la Forrajería
+          ${camiones.length ? `en el camión <b>${camiones.map(escapeHtml).join(", ")}</b>` : "con órdenes de carga"}
+          (${delDia.length} ${delDia.length === 1 ? "orden" : "órdenes"}). Esas órdenes ya los descuentan:
+          <b>¿seguro que este envío es otro?</b> Si son los mismos pollitos, se contarían dos veces.
+        </div>`
+      : "";
     const r = await Swal.fire({
-      icon: "question",
+      icon: yaSalieron > 0 ? "warning" : "question",
       title: `¿Enviar ${formatearNumero(pedidos)} pollitos al Depósito Forrajería?`,
-      text: "Salen del stock de nacimientos y quedan en el Depósito Forrajería para vender (presupuesto o Salida de Mostrador).",
+      html: `Salen del stock de nacimientos y quedan en el Depósito Forrajería para vender (presupuesto o Salida de Mostrador).${aviso}`,
       showCancelButton: true,
-      confirmButtonText: "Sí, enviar",
+      confirmButtonText: yaSalieron > 0 ? "Sí, es otro envío" : "Sí, enviar",
       cancelButtonText: "Cancelar",
+      focusCancel: yaSalieron > 0,
     });
     if (!r.isConfirmed) return;
 
