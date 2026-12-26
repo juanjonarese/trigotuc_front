@@ -180,8 +180,8 @@ const RecoleccionModal = ({
         text:
           `${formatearNumero(clasificados)} clasificados · ${formatearNumero(perdida)} descarte — ` +
           (cubiertos > 0
-            ? `${formatearNumero(cubiertos)} completaron el faltante de remitos ya enviados; el resto queda en la granja`
-            : `quedan en la granja hasta que salgan por remito`),
+            ? `${formatearNumero(cubiertos)} completaron lo que ya había llegado a Trigotuc; el resto queda en la granja`
+            : `quedan en la granja hasta que los reciban en Trigotuc`),
         timer: cubiertos > 0 ? 5000 : 2600,
         showConfirmButton: false,
       });
@@ -686,7 +686,8 @@ const RecoleccionHuevosPage = () => {
             )}
 
             {/* Stock en la granja, por galpón: lo recolectado que todavía no
-                salió en un remito. Es lo mismo que se ve al armar el remito. */}
+                salió en un remito. Negativo = ya llegó a Trigotuc y falta cargar
+                esa recolección. */}
             <h5 className="fw-bold text-secondary mb-3">
               Stock en la granja por galpón
               <span className="text-muted fw-normal small ms-2">sin remitir</span>
@@ -723,14 +724,14 @@ const RecoleccionHuevosPage = () => {
                             <span className="text-muted small"> · plantel #{e.numeroLote}</span>
                           </td>
                           {TIPOS_HUEVO.map((t) => (
-                            <td className={`text-end ${t.clase}`} key={t.key}>
+                            <td className={`text-end ${e.porTipo?.[t.key] < 0 ? "text-danger fw-bold" : t.clase}`} key={t.key}>
                               {formatearNumero(e.porTipo?.[t.key] || 0)}
                             </td>
                           ))}
                           <td className="text-end">
                             <span className="fw-bold">{formatearNumero(e.huevosDisponibles)}</span>
                             <span className="text-muted small d-block">
-                              {textoDesglose(e.huevosDisponibles, huevosPorCajon)}
+                              {e.huevosDisponibles < 0 ? "falta cargar recolección" : textoDesglose(e.huevosDisponibles, huevosPorCajon)}
                             </span>
                           </td>
                         </tr>

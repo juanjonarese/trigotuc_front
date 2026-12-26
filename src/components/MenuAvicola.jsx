@@ -161,7 +161,7 @@ const MenuAvicola = ({ ctx, grupo }) => {
 
       {/* Reproductores (postura + incubación) — sección hermana de Granja y Frigorífico.
           El rol `reproductoras` es el operativo del módulo: solo ve esta sección. */}
-      {tienePermiso("repro.ingreso-plantel", "repro.galpones", "repro.datos-semanales", "alimento.silos", "repro.recoleccion", "repro.remitos", "repro.recepcion-huevos", "repro.incubadora", "repro.plan", "repro.ordenes-carga", "repro.stock-huevos") && (
+      {tienePermiso("repro.ingreso-plantel", "repro.galpones", "repro.datos-semanales", "alimento.silos", "repro.recoleccion", "repro.recepcion-huevos", "repro.incubadora", "repro.plan", "repro.ordenes-carga", "repro.stock-huevos") && (
       <div className="nav-section mb-2">
         <a
           href="#"
@@ -235,20 +235,8 @@ const MenuAvicola = ({ ctx, grupo }) => {
               <span>Recolección de Huevos</span>
             </a>
             )}
-            {/* 5 — Remitos de huevos: granja → Trigotuc */}
-            {tienePermiso("repro.remitos") && (
-            <a
-              href="#"
-              className={`nav-link d-flex align-items-center gap-2 rounded mb-1 ${isActive("/reproductores/remitos") ? "text-white" : "text-white-50"}`}
-              onClick={(e) => { e.preventDefault(); navigate("/reproductores/remitos"); }}
-            >
-              <i className="bi bi-truck"></i>
-              <span>Remitos de Huevos</span>
-            </a>
-            )}
-            {/* 6 — Recepción de huevos (API y consumo, 2026-10-04): la puerta de entrada del huevo a
-                Trigotuc. Va entre el remito (lo manda la granja) y la
-                incubadora (lo usa), que es justo lo que pasa en la realidad. */}
+            {/* 5 — Recepción de huevos: la puerta de entrada del huevo a Trigotuc. Desde el
+                2026-12-26 acá se carga el remito de papel (absorbió a Remitos de Huevos). */}
             {tienePermiso("repro.recepcion-huevos") && (
             <a
               href="#"

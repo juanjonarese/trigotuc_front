@@ -36,7 +36,6 @@ const ReproductoresLotesPage = lazyConRecarga(() => import("./pages/Reproductore
 const ReproductorLoteNuevoPage = lazyConRecarga(() => import("./pages/ReproductorLoteNuevoPage"));
 const ReproductoresDatosPage = lazyConRecarga(() => import("./pages/ReproductoresDatosPage"));
 const RecoleccionHuevosPage = lazyConRecarga(() => import("./pages/RecoleccionHuevosPage"));
-const RemitosHuevosPage = lazyConRecarga(() => import("./pages/RemitosHuevosPage"));
 const RecepcionHuevosPage = lazyConRecarga(() => import("./pages/RecepcionHuevosPage"));
 const IncubadoraPage = lazyConRecarga(() => import("./pages/IncubadoraPage"));
 // Ventas de Reproductores: en pausa por pedido del cliente.
@@ -179,7 +178,8 @@ function App() {
         <Route path="/reproductores/galpones/nuevo" element={<ProtectedRoute><ReproductorLoteNuevoPage /></ProtectedRoute>} />
         <Route path="/reproductores/datos-semanales" element={<ProtectedRoute><ReproductoresDatosPage /></ProtectedRoute>} />
         <Route path="/reproductores/recoleccion" element={<ProtectedRoute><RecoleccionHuevosPage /></ProtectedRoute>} />
-        <Route path="/reproductores/remitos" element={<ProtectedRoute><RemitosHuevosPage /></ProtectedRoute>} />
+        {/* Remitos de Huevos se unió a Recepción de huevos el 2026-12-26. */}
+        <Route path="/reproductores/remitos" element={<Navigate to="/reproductores/recepcion-huevos" replace />} />
         <Route path="/reproductores/recepcion-huevos" element={<ProtectedRoute><RecepcionHuevosPage /></ProtectedRoute>} />
         {/* Recepción de API pasó a ser Recepción de huevos (API y consumo) el 2026-10-04. */}
         <Route path="/reproductores/recepcion-api" element={<Navigate to="/reproductores/recepcion-huevos" replace />} />

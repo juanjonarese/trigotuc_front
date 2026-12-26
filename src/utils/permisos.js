@@ -76,7 +76,6 @@ const RUTAS_PERMISO = [
   { ruta: "/reproductores/galpones", claves: ["repro.galpones"] },
   { ruta: "/reproductores/datos-semanales", claves: ["repro.datos-semanales"] },
   { ruta: "/reproductores/recoleccion", claves: ["repro.recoleccion"] },
-  { ruta: "/reproductores/remitos", claves: ["repro.remitos"] },
   { ruta: "/reproductores/recepcion-huevos", claves: ["repro.recepcion-huevos"] },
   { ruta: "/reproductores/incubadora", claves: ["repro.incubadora"] },
   { ruta: "/reproductores/plan", claves: ["repro.plan"] },

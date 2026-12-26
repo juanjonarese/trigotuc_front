@@ -1,0 +1,224 @@
+import React, { useState } from "react";
+import { recibirRemitoHuevos } from "../services/api";
+import { formatearFechaLocal } from "../utils/dateUtils";
+import {
+  formatearNumero,
+  textoDesglose,
+  TIPOS_HUEVO,
+  TIPOS_HUEVO_INCUBABLES,
+  CLASES_REMITO,
+  etiquetaClaseRemito,
+} from "../utils/reproductoresUtils";
+import { escapeHtml } from "../utils/escapeHtml";
+import Swal from "sweetalert2";
+
+/**
+ * Remito que cargó la GRANJA y quedó en viaje (circuito anterior al 2026-12-26):
+ * se recibe escribiendo el código de envío anotado en el papel. Los nuevos se
+ * cargan directamente al recibirlos y no pasan por acá.
+ */
+
+const incubablesDe = (remito) =>
+  (remito.lineas || [])
+    .filter((l) => TIPOS_HUEVO_INCUBABLES.includes(l.tipo))
+    .reduce((s, l) => s + l.huevos, 0);
+
+const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
+  const [saving, setSaving] = useState(false);
+  const api = incubablesDe(remito);
+  const huevosPorCajon = constantes?.huevosPorCajon ?? 144;
+  const clase = CLASES_REMITO.find((c) => c.key === remito.clase);
+  // El color de la tarjeta dice de qué es el remito de un vistazo: verde el API,
+  // azul el consumo (los mismos colores que en el listado). Los remitos
+  // anteriores, con todo junto, quedan en amarillo.
+  const color = clase?.clase || "warning";
+
+  // Un remito puede traer varios galpones: se listan para que se pueda
+  // controlar contra el papel antes de aceptarlo. Los remitos viejos no
+  // guardaban el galpón en la línea: se usa el del plantel.
+  const porPlantel = {};
+  for (const l of remito.lineas || []) {
+    const galpon = l.galpon ?? l.lote?.galpon;
+    const n = `${galpon != null ? `Galpón ${galpon} · ` : ""}#${l.lote?.numeroLote ?? "?"}`;
+    if (!porPlantel[n]) porPlantel[n] = [];
+    porPlantel[n].push(l);
+  }
+
+  const handleRecibir = async () => {
+    const resumen =
+      `Entran <strong>${formatearNumero(remito.huevosTotales)}</strong> huevos a Trigotuc` +
+      (remito.clase === "api" || (!remito.clase && api > 0)
+        ? ` (${formatearNumero(api)} de API incubable).`
+        : ".");
+
+    // Sin código (remito anterior): una confirmación como antes.
+    if (!remito.requiereCodigo) {
+      const { isConfirmed } = await Swal.fire({
+        icon: "question",
+        title: `¿Recibir el remito ${escapeHtml(remito.numeroRemito)}?`,
+        html: `${resumen}<br/><span class="text-muted">Remito anterior al código de envío.</span>`,
+        showCancelButton: true,
+        confirmButtonText: "Sí, recibir",
+        cancelButtonText: "Cancelar",
+      });
+      if (!isConfirmed) return;
+      setSaving(true);
+      try {
+        await recibirRemitoHuevos(remito._id);
+        await terminar();
+      } catch (err) {
+        Swal.fire("Error", err.message || "No se pudo recibir el remito.", "error");
+        setSaving(false);
+      }
+      return;
+    }
+
+    // Con código: se valida en el mismo cartel, así un error de tipeo no obliga
+    // a empezar de nuevo.
+    const { isConfirmed } = await Swal.fire({
+      icon: "question",
+      title: `Recibir el remito ${escapeHtml(remito.numeroRemito)}`,
+      html:
+        `${resumen}<br/>` +
+        `<span class="text-muted">Escribí el <strong>código de envío</strong> que figura en el remito de papel.</span>`,
+      input: "text",
+      inputPlaceholder: "Código de envío",
+      inputAttributes: {
+        autocapitalize: "characters",
+        autocomplete: "off",
+        maxlength: "12",
+        style: "text-transform:uppercase; letter-spacing:.25em; font-family:monospace; text-align:center",
+      },
+      showCancelButton: true,
+      confirmButtonText: "Recibir",
+      cancelButtonText: "Cancelar",
+      showLoaderOnConfirm: true,
+      allowOutsideClick: () => !Swal.isLoading(),
+      preConfirm: async (codigo) => {
+        if (!String(codigo || "").trim()) {
+          Swal.showValidationMessage("Escribí el código del remito de papel");
+          return false;
+        }
+        try {
+          return await recibirRemitoHuevos(remito._id, codigo);
+        } catch (err) {
+          Swal.showValidationMessage(err.message || "No se pudo recibir el remito");
+          return false;
+        }
+      },
+    });
+    if (!isConfirmed) return;
+    setSaving(true);
+    await terminar();
+  };
+
+  const terminar = async () => {
+    await onRecibido();
+    Swal.fire({
+      icon: "success",
+      title: `Remito ${escapeHtml(remito.numeroRemito)} recibido`,
+      text: `${formatearNumero(remito.huevosTotales)} huevos disponibles en Trigotuc`,
+      timer: 2600,
+      showConfirmButton: false,
+    });
+  };
+
+  return (
+    <div className="col-12 col-md-6 col-xxl-4">
+      <div className={`card shadow-sm h-100 border border-2 border-${color}`}>
+        <div
+          className={`card-header bg-${color} ${clase ? "text-white" : "text-dark"} d-flex justify-content-between align-items-center gap-2 py-1`}
+        >
+          <span className="fw-bold text-uppercase">
+            <i className={`bi ${clase?.icono || "bi-truck"} me-2`}></i>
+            {clase ? clase.label : etiquetaClaseRemito(null)}
+          </span>
+          <span className="d-flex align-items-center gap-2">
+            <span className="fw-semibold">Remito {remito.numeroRemito}</span>
+            <span className="badge bg-light text-dark">En viaje</span>
+          </span>
+        </div>
+        <div className={`card-body d-flex flex-column bg-${color}-subtle py-2 px-3 small`}>
+          <div className="text-muted small mb-2">
+            {formatearFechaLocal(remito.fecha)} · desde {remito.origen || "Cañete"}
+            {remito.registradoPor?.nombreUsuario && ` · cargó ${remito.registradoPor.nombreUsuario}`}
+          </div>
+
+          <div className="row g-2 text-center mb-2">
+            <div className="col-6">
+              <div className="border rounded px-2 py-1 bg-white lh-sm">
+                <div className="text-muted small">Huevos</div>
+                <div className="fw-bold fs-6 mb-0">{formatearNumero(remito.huevosTotales)}</div>
+                <div className="text-muted" style={{ fontSize: ".75rem" }}>
+                  {textoDesglose(remito.huevosTotales, huevosPorCajon)}
+                </div>
+              </div>
+            </div>
+            <div className="col-6">
+              <div className="border rounded px-2 py-1 bg-white lh-sm">
+                <div className="text-muted small">API incubable</div>
+                <div className="fw-bold fs-6 mb-0 text-success">{formatearNumero(api)}</div>
+                <div className="text-muted" style={{ fontSize: ".75rem" }}>
+                  el resto va a venta
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="table-responsive mb-2">
+            <table className="table table-sm align-middle mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th className="small">Galpón / plantel</th>
+                  <th className="small">Tipo</th>
+                  <th className="small text-end">Huevos</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(porPlantel).map(([numeroLote, lineas]) =>
+                  lineas.map((l, i) => (
+                    <tr key={`${numeroLote}-${l.tipo}`}>
+                      {i === 0 && (
+                        <td className="fw-semibold text-nowrap" rowSpan={lineas.length}>
+                          {numeroLote}
+                        </td>
+                      )}
+                      <td className="small">
+                        {TIPOS_HUEVO.find((t) => t.key === l.tipo)?.label || l.tipo}
+                        {TIPOS_HUEVO_INCUBABLES.includes(l.tipo) && (
+                          <span className="badge bg-success ms-1" style={{ fontSize: ".65rem" }}>
+                            API
+                          </span>
+                        )}
+                      </td>
+                      <td className="small text-end fw-semibold">{formatearNumero(l.huevos)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {remito.observaciones && (
+            <div className="text-muted small mb-3">
+              <i className="bi bi-chat-left-text me-1"></i>
+              {remito.observaciones}
+            </div>
+          )}
+
+          <button className={`btn btn-sm btn-${color} mt-auto`} onClick={handleRecibir} disabled={saving}>
+            {saving && <span className="spinner-border spinner-border-sm me-1"></span>}
+            <i className="bi bi-box-arrow-in-down me-1"></i>Recibir en Trigotuc
+          </button>
+          <div className="form-text text-center mt-1">
+            {remito.requiereCodigo
+              ? "Controlá contra el papel y escribí el código de envío"
+              : "Controlá contra el papel antes de aceptar"}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default RemitoEnViaje;

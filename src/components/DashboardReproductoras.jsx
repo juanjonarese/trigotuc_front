@@ -243,12 +243,12 @@ const DashboardReproductoras = () => {
 
           {/* En la granja */}
           <div className="col-12 col-md-6 col-xl-4">
-            <div className="card border-0 shadow-sm h-100 cursor-pointer" onClick={() => navigate("/reproductores/remitos")}>
+            <div className="card border-0 shadow-sm h-100 cursor-pointer" onClick={() => navigate("/reproductores/recepcion-huevos")}>
               <div className="card-body">
                 <CardLabel>En la granja (sin remitir)</CardLabel>
                 <div className="fw-bold fs-4 mb-3">{fmtNum(totalGranja)} <span className="fs-6 text-muted fw-normal">huevos</span></div>
                 <div className="d-flex flex-column gap-2">
-                  {Object.entries(granjaPorTipo).filter(([, n]) => n > 0).map(([tipo, n]) => (
+                  {Object.entries(granjaPorTipo).filter(([, n]) => n !== 0).map(([tipo, n]) => (
                     <div key={tipo} className="d-flex justify-content-between small">
                       <span className="text-muted">{etiquetaTipo[tipo] || tipo}</span>
                       <span className="fw-semibold">{fmtNum(n)}</span>
