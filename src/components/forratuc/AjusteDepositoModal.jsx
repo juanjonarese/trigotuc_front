@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import Swal from "sweetalert2";
-import { obtenerFechaHoy } from "../../utils/dateUtils";
 import { registrarAjusteDepositoForratuc } from "../../services/api";
 import { grupoDeposito, vaEnDeposito } from "../../utils/forratuc/conteoStock";
 import { escapeHtml } from "../../utils/escapeHtml";
@@ -11,7 +10,9 @@ import { avisarPedidoAjuste } from "../../utils/pedidoAjuste";
  * Ajuste por depósito (2026-11-19, pedido del usuario): SACAR mercadería de un
  * depósito a mano —bolsas rotas, en mal estado, faltante en el conteo u otro
  * problema—, así el stock del depósito queda con lo que de verdad hay. Hermano
- * de "Ingresar mercadería": fecha, depósito, motivo y renglones.
+ * de "Ingresar mercadería": depósito, motivo y renglones. Siempre con fecha de hoy;
+ * el vencimiento, la rotura y el conteo piden la causa (28/12). Lo roto sigue en el
+ * stock: entra solo a Producción.
  *
  * Misma regla que la venta: no se saca más de lo que hay (el stock no queda en
  * negativo, 19/11). Un ajuste mal cargado se anula desde el
@@ -22,15 +23,16 @@ const renglonVacio = () => ({ id: siguiente++, alimento: "", cantidad: "" });
 const UNIDAD = { bolsa: "bolsas", unidad: "unidades", caja: "cajas", maple: "maples", kg: "kg" };
 const fmt = (n) => Number(n || 0).toLocaleString("es-AR");
 
-const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onClose, onGuardado }) => {
-  const [fecha, setFecha] = useState(obtenerFechaHoy());
+const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], conteoMinimo = 10, onClose, onGuardado }) => {
   const [deposito, setDeposito] = useState(depositos.find((d) => d.key === "forrajeria")?.key || depositos[0]?.key || "");
-  const [motivo, setMotivo] = useState(motivos[0]?.key || "");
+  const [motivo, setMotivo] = useState("");
   const [observaciones, setObservaciones] = useState("");
   // A quién / adónde va la mercadería (19/11): sale en la constancia firmada.
   const [entregadoA, setEntregadoA] = useState("");
   const [renglones, setRenglones] = useState([renglonVacio()]);
   const [saving, setSaving] = useState(false);
+  const pideCausa = Boolean(motivos.find((m) => m.key === motivo)?.causa);
+  const pasaMinimo = motivo === "conteo" && renglones.some((r) => Number(r.cantidad) > conteoMinimo);
 
   // Los que van en el depósito, o que tienen algo ahí (25/11).
   const grupos = [];
@@ -48,8 +50,9 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onC
     const usados = renglones.filter((r) => r.alimento || r.cantidad);
     if (!deposito) return Swal.fire("Falta el depósito", "Elegí de qué depósito sale.", "warning");
     if (!motivo) return Swal.fire("Falta el motivo", "Elegí por qué se saca.", "warning");
-    if (motivo === "otro" && !observaciones.trim())
-      return Swal.fire("Falta el detalle", "Con motivo \"Otro\", escribí qué pasó.", "warning");
+    if (motivo === "rotura" && deposito === "planta")
+      return Swal.fire("No hace falta", "Lo que se rompe en Producción sigue en ese depósito: no hay nada que ajustar.", "info");
+    if (pideCausa && !observaciones.trim()) return Swal.fire("Falta la causa", "Escribí qué pasó.", "warning");
     if (usados.length === 0) return Swal.fire("Sin productos", "Cargá al menos un producto.", "warning");
     for (const [i, r] of usados.entries()) {
       if (!r.alimento) return Swal.fire("Falta el producto", `Renglón ${i + 1}: elegí el producto.`, "warning");
@@ -79,7 +82,7 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onC
     setSaving(true);
     try {
       const ajuste = await registrarAjusteDepositoForratuc({
-        fecha, deposito, motivo, observaciones: observaciones.trim() || undefined, entregadoA: entregadoA.trim() || undefined,
+        deposito, motivo, observaciones: observaciones.trim() || undefined, entregadoA: entregadoA.trim() || undefined,
         lineas: usados.map((r) => ({ alimento: r.alimento, bolsas: Number(r.cantidad) })),
       });
       // 14/12: si no es el superadmin, quedó como pedido de autorización (sin constancia todavía).
@@ -108,8 +111,7 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onC
               <div className="row g-3 mb-3">
                 <div className="col-6 col-md-3">
                   <label className="form-label fw-semibold small mb-1">Fecha</label>
-                  <input type="date" className="form-control" value={fecha} max={obtenerFechaHoy()}
-                    onChange={(e) => setFecha(e.target.value)} required />
+                  <div className="form-control bg-light" title="Siempre con la fecha de hoy">{new Date().toLocaleDateString("es-AR")}</div>
                 </div>
                 <div className="col-6 col-md-4">
                   <label className="form-label fw-semibold small mb-1">Depósito</label>
@@ -120,6 +122,7 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onC
                 <div className="col-12 col-md-5">
                   <label className="form-label fw-semibold small mb-1">Motivo</label>
                   <select className="form-select" value={motivo} onChange={(e) => setMotivo(e.target.value)}>
+                    <option value="">Elegí el motivo…</option>
                     {motivos.map((m) => <option key={m.key} value={m.key}>{m.etiqueta}</option>)}
                   </select>
                 </div>
@@ -132,7 +135,7 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onC
                 </div>
                 <div className="col-12 col-md-7">
                   <label className="form-label fw-semibold small mb-1">
-                    Detalle {motivo === "otro" ? <span className="text-danger">*</span> : <span className="text-muted fw-normal">(opcional)</span>}
+                    {pideCausa ? "Causa" : "Detalle"} {pideCausa ? <span className="text-danger">*</span> : <span className="text-muted fw-normal">(opcional)</span>}
                   </label>
                   <input className="form-control" value={observaciones} maxLength={200}
                     placeholder="Ej.: se mojaron con la lluvia, se rompieron al descargar…" onChange={(e) => setObservaciones(e.target.value)} />
@@ -181,6 +184,16 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], onC
                 <i className="bi bi-plus-lg me-1"></i>Agregar producto
               </button>
 
+              {pasaMinimo && (
+                <div className="alert alert-warning small mt-3 mb-0">
+                  Un ajuste por conteo tiene que ser mínimo. Pasa de {conteoMinimo}: se puede pedir, y quien autoriza lo va a ver marcado.
+                </div>
+              )}
+              {motivo === "rotura" && (
+                <div className="alert alert-info small mt-3 mb-0">
+                  Lo roto sigue en el stock: sale de este depósito y entra solo al <strong>Depósito Producción</strong>.
+                </div>
+              )}
               <div className="alert alert-light border small mt-3 mb-0">
                 <i className="bi bi-info-circle me-1"></i>
                 Descuenta el stock del depósito elegido; no se puede sacar más de lo que hay. Al registrarlo se imprime la <strong>constancia por duplicado</strong> para

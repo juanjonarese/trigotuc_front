@@ -426,7 +426,7 @@ const copiaAjuste = (a, rotulo) => `
     </table>
     ${a.observaciones ? `<div class="obs"><strong>Detalle:</strong> ${escapeHtml(a.observaciones)}</div>` : ""}
     <footer>
-      <div class="leyenda">La mercadería detallada se descontó del stock del ${escapeHtml(a.depositoEtiqueta)}.</div>
+      <div class="leyenda">La mercadería detallada se descontó del stock del ${escapeHtml(a.depositoEtiqueta)}${a.creado ? ` el ${new Date(a.creado).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}` : ""}.${a.entraA ? ` Entró al ${escapeHtml(a.entraA)}.` : ""}</div>
       <div class="firmas">
         <div class="firma">Entregó (firma y aclaración)</div>
         <div class="firma">Recibió (firma y aclaración)</div>

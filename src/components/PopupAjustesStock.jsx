@@ -5,6 +5,8 @@ import {
   obtenerAutorizacionesForratuc, resolverAutorizacionForratuc,
 } from "../services/api";
 import { esSuperadmin } from "../utils/pedidoAjuste";
+import { DetalleVenta } from "./forratuc/AutorizacionesForratuc";
+import { tienePermiso } from "../utils/permisos";
 import { cadaTanto } from "../utils/sondeo";
 
 /**
@@ -22,7 +24,12 @@ import { cadaTanto } from "../utils/sondeo";
  * pago, para una nueva operación tienen que pedir autorización, como con el ajuste
  * de stock") muestra también los pedidos de AUTORIZACIÓN DE CRÉDITO (autorizacionForratuc:
  * venta en cta. cte. o orden de carga a un cliente bloqueado, cobro con fecha anterior).
- * Esos no se aplican al aprobar: quien lo pidió vuelve a emitir (vale ese día y una vez).
+ * La venta por presupuesto y la orden de carga se EMITEN al autorizarlas (28/12: lo
+ * cargado viaja en el pedido). Los demás no se aplican al aprobar: quien lo pidió vuelve a emitir (vale ese
+ * día y una vez).
+ *
+ * Desde el 28/12 lo ve también quien tenga el permiso de autorizar devoluciones de
+ * clientes: a él le salen solo esas (`puedeResolver`, lo dice el back).
  */
 const CADA_MS = 30000;
 const CLAVE_VISTOS = "ajustesStockVistos";
@@ -45,7 +52,8 @@ const QUE_SE_PIDE = {
 const fechaHora = (d) => (d ? new Date(d).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 
 const PopupAjustesStock = () => {
-  const soy = esSuperadmin();
+  const superadmin = esSuperadmin();
+  const soy = tienePermiso("forratuc.stock.autorizar-devoluciones"); // el superadmin tiene todo
   const [pendientes, setPendientes] = useState([]);
   const [creditos, setCreditos] = useState([]); // autorizaciones de crédito pendientes (16/12)
   const [abierto, setAbierto] = useState(false);
@@ -55,9 +63,9 @@ const PopupAjustesStock = () => {
     try {
       const [lista, autos] = await Promise.all([
         listarSolicitudesAjuste(),
-        obtenerAutorizacionesForratuc("pendiente").catch(() => []),
+        superadmin ? obtenerAutorizacionesForratuc("pendiente").catch(() => []) : [],
       ]);
-      const arr = Array.isArray(lista) ? lista : [];
+      const arr = (Array.isArray(lista) ? lista : []).filter((s) => s.puedeResolver && s.estado === "pendiente");
       const cred = (Array.isArray(autos) ? autos : []).filter((a) => a.estado === "pendiente");
       setPendientes(arr);
       setCreditos(cred);
@@ -65,7 +73,7 @@ const PopupAjustesStock = () => {
       if ([...arr, ...cred].some((s) => !vistos.has(s._id))) setAbierto(true);
       if (arr.length + cred.length === 0) setAbierto(false);
     } catch { /* sin conexión: se reintenta en el próximo turno */ }
-  }, []);
+  }, [superadmin]);
 
   useEffect(() => {
     if (!soy) return undefined;
@@ -122,7 +130,7 @@ const PopupAjustesStock = () => {
     let data = {};
     if (accion === "aprobar") {
       const { isConfirmed } = await Swal.fire({
-        icon: "question", title: "¿Autorizar?", text: `${QUE_SE_PIDE[a.tipo]?.(a) || a.detalle}. ${a.solicitadoPor?.nombreUsuario || "Quien lo pidió"} va a poder emitirlo hoy, una vez.`,
+        icon: "question", title: "¿Autorizar?", text: `${QUE_SE_PIDE[a.tipo]?.(a) || a.detalle}. ${a.datos ? (a.tipo === "orden_carga_bloqueada" ? "La orden se emite en el acto." : "El presupuesto se emite en el acto.") : `${a.solicitadoPor?.nombreUsuario || "Quien lo pidió"} va a poder emitirlo hoy, una vez.`}`,
         showCancelButton: true, confirmButtonText: "Sí, autorizar", cancelButtonText: "Volver", confirmButtonColor: "#198754",
       });
       if (!isConfirmed) return;
@@ -136,9 +144,11 @@ const PopupAjustesStock = () => {
     }
     setOcupado(a._id);
     try {
-      await resolverAutorizacionForratuc(a._id, accion, data);
+      const res = await resolverAutorizacionForratuc(a._id, accion, data);
       if (accion === "aprobar") {
-        Swal.fire({ icon: "success", title: "Autorizado", text: `A ${a.solicitadoPor?.nombreUsuario || "quien lo pidió"} le llega el aviso: ya puede emitir.`, timer: 2200, showConfirmButton: false });
+        Swal.fire({ icon: "success", title: "Autorizado", text: res?.presupuesto || res?.despacho
+          ? `Se emitió ${res.despacho ? "la orden" : "el presupuesto"} ${res.usadaEn}. A ${a.solicitadoPor?.nombreUsuario || "quien lo pidió"} le llega el aviso.`
+          : `A ${a.solicitadoPor?.nombreUsuario || "quien lo pidió"} le llega el aviso: ya puede emitir.`, timer: 2200, showConfirmButton: false });
       }
     } catch (err) {
       Swal.fire("No se pudo", err.message, "warning");
@@ -186,7 +196,17 @@ const PopupAjustesStock = () => {
                           </div>
                         </div>
                         {a.motivo && <div className="small mb-2"><span className="text-muted">Motivo:</span> {a.motivo}</div>}
-                        <div className="small text-muted mb-2">Si lo autorizás, quien lo pidió vuelve a emitir: vale hoy y una sola vez.</div>
+                        <DetalleVenta vista={a.vista} />
+                        <div className="small text-muted mb-2">
+                          {a.datos
+                            ? `Si lo autorizás, ${a.tipo === "orden_carga_bloqueada" ? "la orden" : "el presupuesto"} se emite en el acto a nombre de quien lo pidió.`
+                            : "Si lo autorizás, quien lo pidió vuelve a emitir: vale hoy y una sola vez."}
+                        </div>
+                        {a.error && (
+                          <div className="alert alert-danger py-1 px-2 small mb-2">
+                            <i className="bi bi-exclamation-triangle me-1"></i>La última vez no se pudo emitir: {a.error}
+                          </div>
+                        )}
                         <div className="d-flex gap-2 justify-content-end">
                           <button type="button" className="btn btn-outline-danger btn-sm" disabled={!!ocupado} onClick={() => resolverCredito(a, "rechazar")}>
                             <i className="bi bi-x-lg me-1"></i>Rechazar
@@ -214,6 +234,11 @@ const PopupAjustesStock = () => {
                             <div>{fechaHora(s.createdAt)}</div>
                           </div>
                         </div>
+                        {s.vista?.aviso && (
+                          <div className="alert alert-danger fw-semibold py-2 mb-2">
+                            <i className="bi bi-exclamation-triangle-fill me-2"></i>{s.vista.aviso}
+                          </div>
+                        )}
                         {s.motivo && <div className="small mb-2"><span className="text-muted">Motivo:</span> {s.motivo}</div>}
                         <div className="table-responsive">
                           <table className="table table-sm align-middle mb-2 small">

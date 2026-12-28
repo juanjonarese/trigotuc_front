@@ -1,7 +1,5 @@
 import React, { useState } from "react";
 import Swal from "sweetalert2";
-import { obtenerFechaHoy } from "../../utils/dateUtils";
-import { registrarIngresoAlimentoForratuc } from "../../services/api";
 import { grupoDeposito, vaEnDeposito } from "../../utils/forratuc/conteoStock";
 
 /**
@@ -19,9 +17,10 @@ let siguiente = 1;
 const renglonVacio = () => ({ id: siguiente++, alimento: "", cantidad: "" });
 const UNIDAD = { bolsa: "bolsas", unidad: "unidades", caja: "cajas", maple: "maples", kg: "kg" };
 
-// `registrar` (2026-11-19): Producción guarda por su endpoint, que fija el Depósito Producción.
-const IngresoMercaderiaModal = ({ depositos = [], productos = [], onClose, onGuardado, registrar = registrarIngresoAlimentoForratuc }) => {
-  const [fecha, setFecha] = useState(obtenerFechaHoy());
+// `registrar` (2026-11-19): el endpoint de Producción. Desde el 28/12 la usa solo
+// Producción; el Stock de Forratuc ingresa con IngresoAjusteModal (tres motivos). La
+// fecha es siempre la de hoy.
+const IngresoMercaderiaModal = ({ depositos = [], productos = [], onClose, onGuardado, registrar }) => {
   const [deposito, setDeposito] = useState(depositos.find((d) => d.key === "forrajeria")?.key || depositos[0]?.key || "");
   const [observaciones, setObservaciones] = useState("");
   const [renglones, setRenglones] = useState([renglonVacio()]);
@@ -53,7 +52,7 @@ const IngresoMercaderiaModal = ({ depositos = [], productos = [], onClose, onGua
     setSaving(true);
     try {
       await registrar({
-        fecha, deposito, observaciones: observaciones.trim() || undefined,
+        deposito, observaciones: observaciones.trim() || undefined,
         lineas: usados.map((r) => ({ alimento: r.alimento, bolsas: Number(r.cantidad) })),
       });
       Swal.fire({ icon: "success", title: "Mercadería ingresada", timer: 1500, showConfirmButton: false });
@@ -78,8 +77,7 @@ const IngresoMercaderiaModal = ({ depositos = [], productos = [], onClose, onGua
               <div className="row g-3 mb-3">
                 <div className="col-6 col-md-3">
                   <label className="form-label fw-semibold small mb-1">Fecha</label>
-                  <input type="date" className="form-control" value={fecha} max={obtenerFechaHoy()}
-                    onChange={(e) => setFecha(e.target.value)} required />
+                  <div className="form-control bg-light" title="Siempre con la fecha de hoy">{new Date().toLocaleDateString("es-AR")}</div>
                 </div>
                 <div className="col-6 col-md-4">
                   <label className="form-label fw-semibold small mb-1">Depósito</label>

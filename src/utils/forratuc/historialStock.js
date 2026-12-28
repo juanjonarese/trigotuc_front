@@ -74,7 +74,11 @@ export const textoDelta = (m, unidades, signo) =>
     .map((u) => `${Math.abs(m.delta[u.key]).toLocaleString("es-AR")} ${UNIDAD_CORTA[u.key] || u.key}`)
     .join(" · ");
 export const unidadCorta = (key) => UNIDAD_CORTA[key] || key;
-export const fechaMovimiento = (m) => (m.soloFecha ? formatearFechaLocal(m.fecha) : new Date(m.fecha).toLocaleString("es-AR"));
+// Fecha y hora reales (28/12). Lo cargado con otra fecha (antes se podía) muestra su día y
+// cuándo se cargó; el que no tiene hora, solo el día.
+const _fechaHora = (d) => new Date(d).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+export const fechaMovimiento = (m) =>
+  !m.soloFecha ? _fechaHora(m.fecha) : `${formatearFechaLocal(m.fecha)}${m.cargadoEn ? ` (cargado ${_fechaHora(m.cargadoEn)})` : ""}`;
 
 /** Excel del historial (lo que se ve: con el filtro aplicado, todas las páginas). */
 export const exportarHistorialExcel = (vista, { lugar, filtros = "", operador = "" } = {}) => {
@@ -98,7 +102,7 @@ export const exportarHistorialExcel = (vista, { lugar, filtros = "", operador = 
     ["", "Saldo anterior", "", "", "", "", "", ...unidades.map((u) => vista.saldoAnterior?.[u.key] ?? null)],
   ];
   const ws = XLSX.utils.aoa_to_sheet(filas);
-  ws["!cols"] = [{ wch: 18 }, { wch: 26 }, { wch: 14 }, { wch: 50 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, ...unidades.map(() => ({ wch: 12 }))];
+  ws["!cols"] = [{ wch: 38 }, { wch: 40 }, { wch: 14 }, { wch: 50 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, ...unidades.map(() => ({ wch: 12 }))];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Movimientos");
   const nombre = `Movimientos_${String(lugar).replace(/[^\wÁÉÍÓÚáéíóúñÑ]+/g, "_")}_${obtenerFechaHoy()}.xlsx`;

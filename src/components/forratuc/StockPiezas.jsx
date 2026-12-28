@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from "react";
 import Pagination from "../Pagination";
-import { formatearFechaLocal } from "../../utils/dateUtils";
 import { imprimirHistorialStock } from "../../utils/forratuc/imprimirForratuc";
-import { filtrarHistorial, opcionesFiltro, exportarHistorialExcel } from "../../utils/forratuc/historialStock";
+import { filtrarHistorial, opcionesFiltro, exportarHistorialExcel, fechaMovimiento } from "../../utils/forratuc/historialStock";
 import { fmt, UNIDADES } from "../../utils/forratuc/formatoStock";
 
 /**
@@ -183,8 +182,8 @@ export const HistorialStock = ({ historial, cargando, tituloLugar, mostrarRubro 
                   const tipoBadge = { ingreso: "success", salida: "danger", ajuste: "warning" }[tipo];
                   return (
                     <tr key={idx}>
-                      <td className="text-nowrap small">
-                        {m.soloFecha ? formatearFechaLocal(m.fecha) : new Date(m.fecha).toLocaleString("es-AR")}
+                      <td className="small" style={{ minWidth: 130 }}>
+                        {fechaMovimiento(m)}
                       </td>
                       <td className="small">
                         <span className={`badge bg-${tipoBadge} me-1`}>{tipo}</span>

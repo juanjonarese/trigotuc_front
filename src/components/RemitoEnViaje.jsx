@@ -10,12 +10,15 @@ import {
   etiquetaClaseRemito,
 } from "../utils/reproductoresUtils";
 import { escapeHtml } from "../utils/escapeHtml";
+import { tienePermiso } from "../utils/permisos";
 import Swal from "sweetalert2";
 
 /**
- * Remito que cargó la GRANJA y quedó en viaje (circuito anterior al 2026-12-26):
- * se recibe escribiendo el código de envío anotado en el papel. Los nuevos se
- * cargan directamente al recibirlos y no pasan por acá.
+ * Remito cargado que todavía no entró al stock de Trigotuc:
+ *  - los de API (2026-12-28): esperan que el responsable de la incubadora controle
+ *    las cantidades y los valide: entra lo que contó y la diferencia queda registrada;
+ *  - los que cargó la GRANJA y quedaron en viaje (hasta el 2026-12-26): se reciben
+ *    escribiendo el código de envío anotado en el papel.
  */
 
 const incubablesDe = (remito) =>
@@ -25,7 +28,28 @@ const incubablesDe = (remito) =>
 
 const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
   const [saving, setSaving] = useState(false);
-  const api = incubablesDe(remito);
+  // El API lo valida el responsable de la incubadora: controla (y corrige) las cantidades.
+  const esApi = remito.clase === "api";
+  const puede = !esApi || tienePermiso("repro.recepcion-huevos.validar-api");
+  const conControl = esApi && puede;
+  const [contados, setContados] = useState(() => (remito.lineas || []).map((l) => String(l.huevos)));
+  const contado = (i) => Number(contados[i]) || 0;
+  const totalContado = (remito.lineas || []).reduce((s, l, i) => s + contado(i), 0);
+  const hayCambios = (remito.lineas || []).some((l, i) => contado(i) !== l.huevos);
+  const entran = conControl ? totalContado : remito.huevosTotales;
+  const datosRecepcion = (codigo) => ({
+    codigo,
+    lineas: conControl
+      ? (remito.lineas || []).map((l, i) => ({
+          lote: l.lote?._id || l.lote,
+          galpon: l.galpon,
+          tipo: l.tipo,
+          huevos: contado(i),
+        }))
+      : undefined,
+  });
+
+  const api = conControl ? totalContado : incubablesDe(remito);
   const huevosPorCajon = constantes?.huevosPorCajon ?? 144;
   const clase = CLASES_REMITO.find((c) => c.key === remito.clase);
   // El color de la tarjeta dice de qué es el remito de un vistazo: verde el API,
@@ -37,16 +61,24 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
   // controlar contra el papel antes de aceptarlo. Los remitos viejos no
   // guardaban el galpón en la línea: se usa el del plantel.
   const porPlantel = {};
-  for (const l of remito.lineas || []) {
+  for (const [i, l] of (remito.lineas || []).entries()) {
     const galpon = l.galpon ?? l.lote?.galpon;
     const n = `${galpon != null ? `Galpón ${galpon} · ` : ""}#${l.lote?.numeroLote ?? "?"}`;
     if (!porPlantel[n]) porPlantel[n] = [];
-    porPlantel[n].push(l);
+    porPlantel[n].push({ ...l, i });
   }
 
   const handleRecibir = async () => {
+    if (conControl && contados.some((v) => v === "" || !Number.isInteger(Number(v)) || Number(v) < 0)) {
+      Swal.fire("Revisá las cantidades", "Poné cuántos huevos llegaron en cada línea (0 si no llegó ninguno).", "warning");
+      return;
+    }
     const resumen =
-      `Entran <strong>${formatearNumero(remito.huevosTotales)}</strong> huevos a Trigotuc` +
+      (conControl && hayCambios
+        ? `Hay <strong>diferencia</strong>: estaban cargados <strong>${formatearNumero(remito.huevosTotales)}</strong> y contaste ` +
+          `<strong>${formatearNumero(entran)}</strong>. Queda registrada en el remito; el stock de la granja no cambia.<br/>`
+        : "") +
+      `Entran <strong>${formatearNumero(entran)}</strong> huevos a Trigotuc` +
       (remito.clase === "api" || (!remito.clase && api > 0)
         ? ` (${formatearNumero(api)} de API incubable).`
         : ".");
@@ -55,16 +87,16 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
     if (!remito.requiereCodigo) {
       const { isConfirmed } = await Swal.fire({
         icon: "question",
-        title: `¿Recibir el remito ${escapeHtml(remito.numeroRemito)}?`,
-        html: `${resumen}<br/><span class="text-muted">Remito anterior al código de envío.</span>`,
+        title: `¿${esApi ? "Validar" : "Recibir"} el remito ${escapeHtml(remito.numeroRemito)}?`,
+        html: resumen,
         showCancelButton: true,
-        confirmButtonText: "Sí, recibir",
+        confirmButtonText: esApi ? "Sí, validar" : "Sí, recibir",
         cancelButtonText: "Cancelar",
       });
       if (!isConfirmed) return;
       setSaving(true);
       try {
-        await recibirRemitoHuevos(remito._id);
+        await recibirRemitoHuevos(remito._id, datosRecepcion());
         await terminar();
       } catch (err) {
         Swal.fire("Error", err.message || "No se pudo recibir el remito.", "error");
@@ -100,7 +132,7 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
           return false;
         }
         try {
-          return await recibirRemitoHuevos(remito._id, codigo);
+          return await recibirRemitoHuevos(remito._id, datosRecepcion(codigo));
         } catch (err) {
           Swal.showValidationMessage(err.message || "No se pudo recibir el remito");
           return false;
@@ -116,8 +148,8 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
     await onRecibido();
     Swal.fire({
       icon: "success",
-      title: `Remito ${escapeHtml(remito.numeroRemito)} recibido`,
-      text: `${formatearNumero(remito.huevosTotales)} huevos disponibles en Trigotuc`,
+      title: `Remito ${escapeHtml(remito.numeroRemito)} ${esApi ? "validado" : "recibido"}`,
+      text: `${formatearNumero(entran)} huevos disponibles en ${esApi ? "la incubadora" : "Trigotuc"}`,
       timer: 2600,
       showConfirmButton: false,
     });
@@ -135,7 +167,7 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
           </span>
           <span className="d-flex align-items-center gap-2">
             <span className="fw-semibold">Remito {remito.numeroRemito}</span>
-            <span className="badge bg-light text-dark">En viaje</span>
+            <span className="badge bg-light text-dark">{esApi ? "A validar" : "En viaje"}</span>
           </span>
         </div>
         <div className={`card-body d-flex flex-column bg-${color}-subtle py-2 px-3 small`}>
@@ -148,9 +180,9 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
             <div className="col-6">
               <div className="border rounded px-2 py-1 bg-white lh-sm">
                 <div className="text-muted small">Huevos</div>
-                <div className="fw-bold fs-6 mb-0">{formatearNumero(remito.huevosTotales)}</div>
+                <div className="fw-bold fs-6 mb-0">{formatearNumero(entran)}</div>
                 <div className="text-muted" style={{ fontSize: ".75rem" }}>
-                  {textoDesglose(remito.huevosTotales, huevosPorCajon)}
+                  {textoDesglose(entran, huevosPorCajon)}
                 </div>
               </div>
             </div>
@@ -159,7 +191,7 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
                 <div className="text-muted small">API incubable</div>
                 <div className="fw-bold fs-6 mb-0 text-success">{formatearNumero(api)}</div>
                 <div className="text-muted" style={{ fontSize: ".75rem" }}>
-                  el resto va a venta
+                  {esApi ? "entra a la incubadora" : "el resto va a venta"}
                 </div>
               </div>
             </div>
@@ -177,7 +209,7 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
               <tbody>
                 {Object.entries(porPlantel).map(([numeroLote, lineas]) =>
                   lineas.map((l, i) => (
-                    <tr key={`${numeroLote}-${l.tipo}`}>
+                    <tr key={l.i}>
                       {i === 0 && (
                         <td className="fw-semibold text-nowrap" rowSpan={lineas.length}>
                           {numeroLote}
@@ -191,7 +223,33 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
                           </span>
                         )}
                       </td>
-                      <td className="small text-end fw-semibold">{formatearNumero(l.huevos)}</td>
+                      <td className="small text-end fw-semibold">
+                        {conControl ? (
+                          <>
+                            <input
+                              type="number"
+                              min="0"
+                              className={`form-control form-control-sm text-end ms-auto ${
+                                contado(l.i) !== l.huevos ? "border-warning" : ""
+                              }`}
+                              style={{ width: 105 }}
+                              value={contados[l.i]}
+                              onChange={(e) =>
+                                setContados((prev) => prev.map((v, j) => (j === l.i ? e.target.value : v)))
+                              }
+                              disabled={saving}
+                              aria-label={`Huevos que llegaron: ${numeroLote}`}
+                            />
+                            {contado(l.i) !== l.huevos && (
+                              <span className="text-muted fw-normal" style={{ fontSize: ".72rem" }}>
+                                cargado {formatearNumero(l.huevos)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          formatearNumero(l.huevos)
+                        )}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -206,12 +264,19 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
             </div>
           )}
 
-          <button className={`btn btn-sm btn-${color} mt-auto`} onClick={handleRecibir} disabled={saving}>
-            {saving && <span className="spinner-border spinner-border-sm me-1"></span>}
-            <i className="bi bi-box-arrow-in-down me-1"></i>Recibir en Trigotuc
-          </button>
-          <div className="form-text text-center mt-1">
-            {remito.requiereCodigo
+          {puede && (
+            <button className={`btn btn-sm btn-${color} mt-auto`} onClick={handleRecibir} disabled={saving}>
+              {saving && <span className="spinner-border spinner-border-sm me-1"></span>}
+              <i className={`bi ${esApi ? "bi-check2-circle" : "bi-box-arrow-in-down"} me-1`}></i>
+              {esApi ? "Validar e ingresar" : "Recibir en Trigotuc"}
+            </button>
+          )}
+          <div className={`form-text text-center ${puede ? "mt-1" : "mt-auto"}`}>
+            {!puede
+              ? "Esperando que lo valide el responsable de la incubadora"
+              : esApi && !remito.requiereCodigo
+              ? "Controlá las cantidades: si alguna no coincide, poné lo que contaste"
+              : remito.requiereCodigo
               ? "Controlá contra el papel y escribí el código de envío"
               : "Controlá contra el papel antes de aceptar"}
           </div>

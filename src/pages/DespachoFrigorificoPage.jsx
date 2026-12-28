@@ -247,7 +247,7 @@ const compartirPDFDespachoWhatsApp = async (d) => {
 };
 
 // ── Modal nueva orden ────────────────────────────────────────────────────────
-const NuevaOrdenModal = ({ onClose, onCreada }) => {
+const NuevaOrdenModal = ({ onClose, onCreada, onPedida }) => {
   const [saving, setSaving]                 = useState(false);
   const [busqueda, setBusqueda]             = useState("");
   const [resultados, setResultados]         = useState([]);
@@ -345,28 +345,27 @@ const NuevaOrdenModal = ({ onClose, onCreada }) => {
     setSaving(true);
     // Cliente bloqueado en la cuenta corriente de la Avícola (2026-12-08): el
     // superadmin confirma (`autorizar`), los demás piden la autorización.
-    const emitir = async (extra = {}) => {
-      const despacho = await crearDespachoFrigorifico({ ...extra,
-        fecha:            ajustarFechaParaGuardar(form.fecha),
-        camara,
-        turno,
-        cliente:          clienteSel._id,
-        calibres:         lineasValidas.map((l) => ({ especie: especieDe(l), calibre: Number(l.calibre), cajones: l.cajones })),
-        trozados:         trozadosValidos.map((t) => ({ especie: especieDe(t), tipo: t.tipo, kgCaja: Number(t.kgCaja), cajas: Number(t.cajas), clase: t.clase })),
-        observaciones:    form.observaciones || undefined,
-        modalidadEntrega: modalidad,
-        chofer:           modalidad === "delivery_chofer" ? choferSel : undefined,
-        camion:           modalidad === "delivery_chofer" ? (camionSel || undefined) : undefined,
-      });
-      onCreada(despacho);
+    const orden = {
+      fecha:            ajustarFechaParaGuardar(form.fecha),
+      camara,
+      turno,
+      cliente:          clienteSel._id,
+      calibres:         lineasValidas.map((l) => ({ especie: especieDe(l), calibre: Number(l.calibre), cajones: l.cajones })),
+      trozados:         trozadosValidos.map((t) => ({ especie: especieDe(t), tipo: t.tipo, kgCaja: Number(t.kgCaja), cajas: Number(t.cajas), clase: t.clase })),
+      observaciones:    form.observaciones || undefined,
+      modalidadEntrega: modalidad,
+      chofer:           modalidad === "delivery_chofer" ? choferSel : undefined,
+      camion:           modalidad === "delivery_chofer" ? (camionSel || undefined) : undefined,
     };
+    const emitir = async (extra = {}) => onCreada(await crearDespachoFrigorifico({ ...orden, ...extra }));
     try {
       await emitir();
     } catch (err) {
       const reintentar = async (extra) => {
         try { await emitir(extra); } catch (e) { Swal.fire("Error", e.message || "No se pudo crear la orden.", "error"); }
       };
-      if (await manejarAutorizacion(err, reintentar)) return;
+      // Lo cargado queda guardado en el pedido y se emite al aceptarlo (2026-12-28).
+      if (await manejarAutorizacion(err, reintentar, { orden, alPedir: onPedida })) return;
       Swal.fire("Error", err.message || "No se pudo crear la orden.", "error");
     } finally {
       setSaving(false);
@@ -1149,6 +1148,7 @@ const DespachoFrigorificoPage = () => {
   const [loading, setLoading]           = useState(true);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editDespacho, setEditDespacho] = useState(null);
+  const [recargarAut, setRecargarAut]   = useState(0);
   const [filtro, setFiltro]             = useState("pendiente");
   const [filtroCamara, setFiltroCamara] = useState("");
 
@@ -1250,7 +1250,16 @@ const DespachoFrigorificoPage = () => {
       <div className="container-fluid">
 
         {/* Pedidos de autorización por clientes bloqueados en la cta. cte. de la Avícola (08/12). */}
-        <AutorizacionesForratuc tipo="orden_carga_bloqueada" />
+        <AutorizacionesForratuc tipo="orden_carga_bloqueada" recargar={recargarAut} onEmitido={cargarDatos}
+          onImprimir={async (id) => {
+            try {
+              const d = (await obtenerDespachosFrigorifico()).find((x) => x._id === id);
+              if (!d) return Swal.fire("Orden no encontrada", "Puede haber sido eliminada.", "info");
+              descargarPDFDespacho(d);
+            } catch (err) {
+              Swal.fire("Error", err.message || "No se pudo bajar el PDF.", "error");
+            }
+          }} />
 
         <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
           <h1 className="h3 mb-0">
@@ -1428,6 +1437,7 @@ const DespachoFrigorificoPage = () => {
         <NuevaOrdenModal
           onClose={() => setModalAbierto(false)}
           onCreada={handleCreada}
+          onPedida={() => { setModalAbierto(false); setRecargarAut((n) => n + 1); }}
         />
       )}
 

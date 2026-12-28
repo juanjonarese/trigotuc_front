@@ -22,6 +22,7 @@ import {
   obtenerProductosForratuc,
   obtenerPresupuestosForratuc,
   crearPresupuestoForratuc,
+  obtenerPresupuestoForratuc,
   anularPresupuestoForratuc,
   editarPresupuestoForratuc,
   obtenerSolicitudesEdicionForratuc,
@@ -203,6 +204,7 @@ const ForratucPresupuestosPage = () => {
 
   // Caja por usuario (2026-11-20): sin la caja abierta el back no deja emitir;
   // se avisa arriba para no enterarse al final del presupuesto.
+  const [recargarAut, setRecargarAut] = useState(0);
   const [cajaAbierta, setCajaAbierta] = useState(null); // null = no se sabe todavía
   useEffect(() => {
     obtenerMiCajaForratuc().then((m) => setCajaAbierta(Boolean(m?.abierta))).catch(() => setCajaAbierta(null));
@@ -789,7 +791,11 @@ const ForratucPresupuestosPage = () => {
     } catch (err) {
       setSaving(false);
       if (err.codigo === "lista_avicola_cambio") return actualizarListaAvicolaCliente(datos.cliente, err);
-      if (await manejarAutorizacion(err, (extra) => enviarPresupuesto({ ...datos, ...extra }))) return;
+      if (await manejarAutorizacion(err, (extra) => enviarPresupuesto({ ...datos, ...extra }), {
+        // Lo cargado queda guardado en el pedido y se emite al aceptarlo (2026-12-28).
+        presupuesto: datos,
+        alPedir: () => { limpiar(); setNuevoAbierto(false); setRecargarAut((n) => n + 1); },
+      })) return;
       Swal.fire("Error", err.message || "No se pudo emitir el presupuesto.", "error");
     } finally {
       setSaving(false);
@@ -1021,7 +1027,15 @@ const ForratucPresupuestosPage = () => {
         )}
 
         {/* ══════════ PEDIDOS DE EDICIÓN (2026-11-12) ══════════ */}
-        <AutorizacionesForratuc tipo="venta_bloqueada" />
+        <AutorizacionesForratuc tipo="venta_bloqueada" recargar={recargarAut}
+          onEmitido={() => { cargar(); cargarLista(); }}
+          onImprimir={async (id) => {
+            try {
+              imprimirPresupuestoForratuc(await obtenerPresupuestoForratuc(id), opcionesImpresion);
+            } catch (err) {
+              Swal.fire("Error", err.message || "No se pudo imprimir.", "error");
+            }
+          }} />
         <SolicitudesEdicionPresupuesto solicitudes={solicitudes} esSuperadmin={esSuperadmin}
           mediosPago={constantes?.mediosHistoricos || mediosPago} depositos={depositos}
           onAprobar={aprobarSolicitud} onRechazar={rechazarSolicitud} onCancelar={cancelarSolicitud} />

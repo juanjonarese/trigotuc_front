@@ -364,6 +364,11 @@ export const obtenerMoraForratuc = async () => {
   return handleResponse(response);
 };
 
+export const obtenerPresupuestoForratuc = async (id) => {
+  const response = await fetch(`${API_URL}/presupuestos-forratuc/${id}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
 // ── Autorizaciones del superadmin en Forratuc (2026-12-04): venta en cta. cte.
 // a un cliente bloqueado y cobro con fecha anterior a hoy. Desde el 08/12 también
 // la orden de carga del frigorífico (Avícola): ruta compartida /autorizaciones.
@@ -373,7 +378,8 @@ export const obtenerAutorizacionesForratuc = async (estado) => {
   return handleResponse(response);
 };
 
-// data: { tipo, cliente, motivo, detalle, importe | fecha }
+// data: { tipo, cliente, motivo, detalle, importe | fecha, presupuesto? | orden? } —
+// con el presupuesto (o la orden de carga) cargado, aceptarla lo emite (2026-12-28).
 export const solicitarAutorizacionForratuc = async (data) => {
   const response = await fetch(`${API_URL}/autorizaciones`, {
     method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
@@ -439,6 +445,12 @@ export const registrarIngresoAlimentoForratuc = async (data) => {
   const response = await fetch(`${API_URL}/stock-forratuc/alimento/ingresos`, {
     method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
   });
+  return handleResponse(response);
+};
+
+// Ingreso por devolución de un cliente: lo que se puede devolver de ese presupuesto (28/12).
+export const obtenerPresupuestoDevolucionForratuc = async (numero) => {
+  const response = await fetch(`${API_URL}/stock-forratuc/alimento/devolucion?numero=${encodeURIComponent(numero)}`, { headers: getAuthHeaders() });
   return handleResponse(response);
 };
 
@@ -1701,10 +1713,11 @@ export const obtenerRemitosPendientes = async () => {
   return handleResponse(response);
 };
 
-// `codigo`: el código de envío que figura en el remito de papel (2026-10-04).
-export const recibirRemitoHuevos = async (id, codigo) => {
+// `codigo`: el de envío del papel (solo los que dejó en viaje la granja).
+// `lineas`: las cantidades controladas al validar el API (2026-12-28).
+export const recibirRemitoHuevos = async (id, { codigo, lineas } = {}) => {
   const response = await fetch(`${API_URL}/remitos-huevos/${id}/recibir`, {
-    method: "POST", headers: getAuthHeaders(), body: JSON.stringify({ codigo }),
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify({ codigo, lineas }),
   });
   return handleResponse(response);
 };

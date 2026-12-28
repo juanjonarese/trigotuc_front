@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import MapaCarros from "../components/MapaCarros";
 import Pagination from "../components/Pagination";
@@ -7,6 +8,7 @@ import {
   obtenerConstantesReproductores,
   obtenerEstadoIncubadora,
   obtenerStockIncubable,
+  obtenerRemitosPendientes,
   obtenerOcupacionMaquinas,
   enviarApiAVenta,
   descartarApiHuevos,
@@ -27,6 +29,7 @@ import {
   etiquetaTipoHuevo,
 } from "../utils/reproductoresUtils";
 import { exportarTablaExcel } from "../utils/exportarExcel";
+import { tienePermiso } from "../utils/permisos";
 import Swal from "sweetalert2";
 
 const ITEMS_POR_PAGINA = 15;
@@ -1659,6 +1662,9 @@ const IncubadoraPage = () => {
   const [tandaTransferir, setTandaTransferir] = useState(null);
   const [tandaNacimiento, setTandaNacimiento] = useState(null);
   const [solapa, setSolapa] = useState("incubadora");
+  const navigate = useNavigate();
+  // Remitos de API cargados que esperan la validación (2026-12-28).
+  const [aValidar, setAValidar] = useState([]);
   const [paginaHistorial, setPaginaHistorial] = useState(1);
   // Mapa de las 6 incubadoras y las 3 nacedoras (12 carros por incubadora, 4 por nacedora).
   const [ocupacion, setOcupacion] = useState({ incubadoras: [], nacedoras: [] });
@@ -1679,13 +1685,15 @@ const IncubadoraPage = () => {
   const cargar = useCallback(async () => {
     setLoading(true);
     try {
-      const [cons, est, stk, tds, ocu] = await Promise.all([
+      const [cons, est, stk, tds, ocu, pend] = await Promise.all([
         obtenerConstantesReproductores(),
         obtenerEstadoIncubadora(),
         obtenerStockIncubable(),
         obtenerTandasIncubacion(),
         obtenerOcupacionMaquinas(),
+        obtenerRemitosPendientes(),
       ]);
+      setAValidar((Array.isArray(pend) ? pend : []).filter((r) => r.clase === "api"));
       setConstantes(cons);
       setEstado(est);
       setStock(Array.isArray(stk) ? stk : []);
@@ -1870,6 +1878,22 @@ const IncubadoraPage = () => {
           <>
             {solapa === "incubadora" && (
               <>
+              {aValidar.length > 0 && (
+                <div className="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                  <div>
+                    <i className="bi bi-hourglass-split me-1"></i>
+                    <strong>API a validar:</strong>{" "}
+                    {formatearNumero(aValidar.reduce((s, r) => s + r.huevosTotales, 0))} huevos (remito{" "}
+                    {aValidar.map((r) => r.numeroRemito).join(", ")}). No se pueden incubar hasta que se validen.
+                  </div>
+                  {tienePermiso("repro.recepcion-huevos") && (
+                    <button className="btn btn-sm btn-warning" onClick={() => navigate("/reproductores/recepcion-huevos")}>
+                      {tienePermiso("repro.recepcion-huevos.validar-api") ? "Validar" : "Ver"}
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* Cadencia de carga: la máquina es de carga continua, así que lo
                   que se controla no es cuánto entra sino cada cuánto se carga. */}
               <div className="card shadow-sm mb-4">

@@ -411,8 +411,9 @@ const Layout = ({ children }) => {
           lo ven todos los roles: guía de uso para todos, datos solo el superadmin
           (el corte lo hace el back). */}
       {rolUsuario && <AsistenteFlotante />}
-      {/* Pedidos de ajuste de stock (14/12): el popup del superadmin, en cualquier pantalla. */}
-      {rolUsuario === "superadmin" && <PopupAjustesStock />}
+      {/* Pedidos de ajuste de stock (14/12): el popup de quien autoriza, en cualquier pantalla.
+          El superadmin, todos; desde el 28/12, las devoluciones también quien tenga el permiso. */}
+      {tienePermiso("forratuc.stock.autorizar-devoluciones") && <PopupAjustesStock />}
     </div>
   );
 };

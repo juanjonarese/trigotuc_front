@@ -24,6 +24,7 @@ import {
   CLASES_REMITO,
   etiquetaClaseRemito,
 } from "../utils/reproductoresUtils";
+import { avisarPedidoAjuste, esSuperadmin } from "../utils/pedidoAjuste";
 import { exportarTablaExcel } from "../utils/exportarExcel";
 import { escapeHtml } from "../utils/escapeHtml";
 import Swal from "sweetalert2";
@@ -57,10 +58,21 @@ const BadgeClase = ({ clase }) => {
   );
 };
 
+// El API cargado espera la validación de la incubadora (2026-12-28); lo demás sin
+// recibir es lo que la granja dejó en viaje.
+const textoPendiente = (r) => (r.clase === "api" ? "A validar" : "En viaje");
+
+// Lo contado al validar que no coincidió con lo cargado: "entraron 1.400 (−100)".
+const textoDiferencia = (r) =>
+  r.diferenciaValidacion
+    ? `entraron ${formatearNumero(r.huevosTotales + r.diferenciaValidacion)} (${r.diferenciaValidacion > 0 ? "+" : ""}${formatearNumero(r.diferenciaValidacion)})`
+    : "";
+
 // ── Modal: carga de un remito ───────────────────────────────────────────────
 // La granja manda el remito SOLO en papel, con el camión: lo carga acá quien recibe
-// en Trigotuc (2026-12-26, pedido del usuario). En un solo paso el huevo sale del
-// stock de la granja y entra al de Trigotuc. El número es el del talonario.
+// en Trigotuc (2026-12-26, pedido del usuario). El huevo sale del stock de la granja; el
+// consumo entra en el acto y el API queda a validar por la incubadora (2026-12-28).
+// El número es el del talonario.
 //
 // Cada fila es un GALPÓN (con su plantel): el backend consume FIFO por fecha de
 // recolección de ese galpón. Si la granja todavía no cargó esa recolección, se
@@ -272,12 +284,17 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
         ? await editarRemitoHuevos(remito._id, payload)
         : await crearRemitoHuevos(payload);
       await onGuardado();
+      if (await avisarPedidoAjuste(guardado, "El cambio del remito")) return;
       Swal.fire({
         icon: "success",
-        title: `Remito ${escapeHtml(guardado.numeroRemito)} ${editando ? "actualizado" : "recibido"}`,
+        title: `Remito ${escapeHtml(guardado.numeroRemito)} ${editando ? "actualizado" : guardado.recibido === false ? "cargado" : "recibido"}`,
         text:
           `${formatearNumero(guardado.huevosTotales)} huevos ` +
-          (guardado.recibido === false ? "en viaje a Trigotuc" : "disponibles en Trigotuc"),
+          (guardado.recibido !== false
+            ? "disponibles en Trigotuc"
+            : guardado.clase === "api"
+            ? "a validar por el responsable de la incubadora"
+            : "en viaje a Trigotuc"),
         timer: 2600,
         showConfirmButton: false,
       });
@@ -302,10 +319,19 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
 
             <div className="modal-body">
               <form id="form-remito-huevos" onSubmit={handleSubmit}>
+                {editando && !esSuperadmin() && (
+                  <div className="alert alert-warning small mb-3">
+                    <i className="bi bi-shield-lock me-1"></i>
+                    Cambiar las cantidades mueve el stock de la granja: lo tiene que{" "}
+                    <strong>autorizar el Super Admin</strong> y se aplica cuando lo aprueba.
+                  </div>
+                )}
                 <div className="alert alert-light border small mb-3">
                   <i className="bi bi-info-circle me-1"></i>
                   Copiá del remito de papel cuántos huevos llegaron de cada galpón. Al guardar
-                  salen del stock de la granja y entran a Trigotuc. Si la granja todavía no cargó
+                  salen del stock de la granja. El <strong>consumo</strong> entra directo a la venta;
+                  el <strong>API</strong> queda <strong>a validar</strong> y entra a la incubadora
+                  cuando lo controla su responsable. Si la granja todavía no cargó
                   esa recolección, se recibe igual y su stock queda en <strong>negativo</strong>{" "}
                   hasta que la carguen.
                 </div>
@@ -603,13 +629,28 @@ const DetalleRemitoModal = ({ remito, constantes, onClose }) => (
               <div className="col-12">
                 <span className="text-muted">Recepción:</span>{" "}
                 {remito.recibido === false
-                  ? "en viaje, todavía no se recibió"
+                  ? remito.clase === "api"
+                    ? "a validar por el responsable de la incubadora"
+                    : "en viaje, todavía no se recibió"
                   : remito.recibidoPor
-                  ? `recibió ${remito.recibidoPor.nombreUsuario}${
+                  ? `${remito.clase === "api" ? "validó" : "recibió"} ${remito.recibidoPor.nombreUsuario}${
                       remito.fechaRecepcion ? ` el ${formatearFechaLocal(remito.fechaRecepcion)}` : ""
                     }`
                   : "anterior a la recepción"}
               </div>
+              {remito.registradoPor?.nombreUsuario && (
+                <div className="col-12">
+                  <span className="text-muted">Cargó:</span> {remito.registradoPor.nombreUsuario}
+                </div>
+              )}
+              {remito.lineas.some((l) => l.validados != null) && (
+                <div className="col-12">
+                  <i className="bi bi-exclamation-triangle text-warning me-1"></i>
+                  <span className="text-muted">Diferencia al validar:</span>{" "}
+                  <strong>{textoDiferencia(remito) || "entre líneas (el total coincide)"}</strong>{" "}
+                  <span className="text-muted">— el stock de la granja no se modificó.</span>
+                </div>
+              )}
               {remito.rotosCargaTotales > 0 && (
                 <div className="col-12">
                   <i className="bi bi-droplet-half text-danger me-1"></i>
@@ -656,7 +697,14 @@ const DetalleRemitoModal = ({ remito, constantes, onClose }) => (
                     </td>
                     <td>#{l.numeroLote ?? l.lote?.numeroLote ?? "?"}</td>
                     <td>{etiquetaTipoHuevo(l.tipo)}</td>
-                    <td className="text-end">{formatearNumero(l.huevos)}</td>
+                    <td className="text-end">
+                      {formatearNumero(l.huevos)}
+                      {l.validados != null && (
+                        <span className="d-block small text-warning-emphasis fw-semibold">
+                          contados {formatearNumero(l.validados)}
+                        </span>
+                      )}
+                    </td>
                     <td className="text-end text-danger">
                       {l.rotosCarga > 0 ? formatearNumero(l.rotosCarga) : "-"}
                     </td>
@@ -690,7 +738,8 @@ const DetalleRemitoModal = ({ remito, constantes, onClose }) => (
  *
  * Desde el 2026-12-26 es UNA sola pantalla (antes: Remitos de Huevos, que cargaba la
  * granja, y Recepción de huevos, que lo aceptaba con un código). La granja manda el
- * remito en papel y quien recibe lo carga acá.
+ * remito en papel y quien recibe lo carga acá. El consumo entra directo; el API lo
+ * valida el responsable de la incubadora (2026-12-28).
  */
 const RecepcionHuevosPage = () => {
   const [constantes, setConstantes] = useState(null);
@@ -733,23 +782,29 @@ const RecepcionHuevosPage = () => {
     const { isConfirmed, value } = await Swal.fire({
       icon: "warning",
       title: `¿Anular el remito ${escapeHtml(remito.numeroRemito)}?`,
-      text: "Los huevos vuelven al stock de la granja. Solo se puede si ninguno se incubó ni se vendió.",
+      text:
+        "Los huevos vuelven al stock de la granja. Solo se puede si ninguno se incubó ni se vendió." +
+        (esSuperadmin() ? "" : " Lo tiene que autorizar el Super Admin."),
       input: "text",
       inputPlaceholder: "Motivo (opcional)",
       showCancelButton: true,
-      confirmButtonText: "Sí, anular",
+      confirmButtonText: esSuperadmin() ? "Sí, anular" : "Pedir autorización",
       cancelButtonText: "Cancelar",
       confirmButtonColor: "#dc3545",
     });
     if (!isConfirmed) return;
     try {
-      await anularRemitoHuevos(remito._id, value || undefined);
+      const r = await anularRemitoHuevos(remito._id, value || undefined);
       await cargar();
+      if (await avisarPedidoAjuste(r, "La anulación del remito")) return;
       Swal.fire({ icon: "success", title: "Remito anulado", timer: 1600, showConfirmButton: false });
     } catch (err) {
       Swal.fire("No se puede anular", err.message, "error");
     }
   };
+
+  const aValidar = pendientes.filter((r) => r.clase === "api");
+  const enViaje = pendientes.filter((r) => r.clase !== "api");
 
   // Totales de lo que sigue en la granja, por tipo.
   const granjaPorTipo = TIPOS_HUEVO_KEYS.reduce(
@@ -787,8 +842,10 @@ const RecepcionHuevosPage = () => {
           valor: (r) => r.totales?.[t.key] ?? 0,
         })),
         { header: "Total huevos", valor: (r) => r.huevosTotales ?? 0 },
+        { header: "Entraron",      valor: (r) => (r.anulado || r.recibido === false ? "" : r.huevosTotales + (r.diferenciaValidacion || 0)) },
+        { header: "Diferencia al validar", valor: (r) => r.diferenciaValidacion || 0 },
         { header: "Rotos carga",  valor: (r) => r.rotosCargaTotales ?? 0 },
-        { header: "Estado",       valor: (r) => (r.anulado ? "Anulado" : "Vigente") },
+        { header: "Estado",       valor: (r) => (r.anulado ? "Anulado" : r.recibido === false ? textoPendiente(r) : "Recibido") },
         { header: "Observaciones", valor: (r) => r.observaciones },
       ],
     });
@@ -802,8 +859,8 @@ const RecepcionHuevosPage = () => {
               <i className="bi bi-box-arrow-in-down text-success me-2"></i>Recepción de huevos
             </h1>
             <p className="text-muted mb-0 small">
-              Cargá acá el remito de papel que llega con el camión: los huevos salen de la granja y
-              entran a Trigotuc
+              Cargá acá el remito de papel que llega con el camión. El consumo entra directo; el API
+              lo valida el responsable de la incubadora
             </p>
           </div>
           <div className="d-flex gap-2 align-items-center">
@@ -833,8 +890,24 @@ const RecepcionHuevosPage = () => {
           </div>
         ) : (
           <>
+            {/* API cargado que espera la validación de la incubadora (28/12). */}
+            {aValidar.length > 0 && (
+              <div className="mb-4">
+                <h5 className="fw-bold text-secondary mb-1">API a validar</h5>
+                <p className="text-muted small mb-2">
+                  Ya salió de la granja, pero no entra al stock de la incubadora hasta que su
+                  responsable controla las cantidades y lo valida.
+                </p>
+                <div className="row g-3">
+                  {aValidar.map((r) => (
+                    <RemitoEnViaje key={`${r._id}-${r.updatedAt}`} remito={r} constantes={constantes} onRecibido={cargar} />
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Los que había cargado la granja y quedaron en viaje (hasta el 26/12). */}
-            {pendientes.length > 0 && (
+            {enViaje.length > 0 && (
               <div className="mb-4">
                 <h5 className="fw-bold text-secondary mb-1">Remitos en viaje sin recibir</h5>
                 <p className="text-muted small mb-2">
@@ -842,7 +915,7 @@ const RecepcionHuevosPage = () => {
                   del papel.
                 </p>
                 <div className="row g-3">
-                  {pendientes.map((r) => (
+                  {enViaje.map((r) => (
                     <RemitoEnViaje key={r._id} remito={r} constantes={constantes} onRecibido={cargar} />
                   ))}
                 </div>
@@ -946,12 +1019,15 @@ const RecepcionHuevosPage = () => {
                             ))}
                             <td className="text-end fw-semibold">
                               {formatearNumero(r.huevosTotales)}
+                              {textoDiferencia(r) && (
+                                <span className="d-block small text-warning-emphasis text-nowrap">{textoDiferencia(r)}</span>
+                              )}
                             </td>
                             <td className="text-center">
                               {r.anulado ? (
                                 <span className="badge bg-secondary">Anulado</span>
                               ) : r.recibido === false ? (
-                                <span className="badge bg-warning text-dark">En viaje</span>
+                                <span className="badge bg-warning text-dark">{textoPendiente(r)}</span>
                               ) : (
                                 <span
                                   className="badge bg-success"
@@ -1014,7 +1090,7 @@ const RecepcionHuevosPage = () => {
                           {r.anulado ? (
                             <span className="badge bg-secondary">Anulado</span>
                           ) : r.recibido === false ? (
-                            <span className="badge bg-warning text-dark">En viaje</span>
+                            <span className="badge bg-warning text-dark">{textoPendiente(r)}</span>
                           ) : (
                             <span className="badge bg-success">Recibido</span>
                           )}
@@ -1032,6 +1108,9 @@ const RecepcionHuevosPage = () => {
                           <div className="col-6">
                             <span className="text-muted">Total:</span>{" "}
                             <strong>{formatearNumero(r.huevosTotales)}</strong>
+                            {textoDiferencia(r) && (
+                              <span className="d-block text-warning-emphasis">{textoDiferencia(r)}</span>
+                            )}
                           </div>
                           <div className="col-12">
                             <span className="text-muted">Galpones:</span>{" "}

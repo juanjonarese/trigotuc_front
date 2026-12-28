@@ -28,6 +28,7 @@ import {
   sumarIncubables,
   sumarTiposHuevo,
 } from "../utils/reproductoresUtils";
+import { avisarPedidoAjuste } from "../utils/pedidoAjuste";
 import { exportarTablaExcel } from "../utils/exportarExcel";
 import Swal from "sweetalert2";
 
@@ -172,6 +173,7 @@ const RecoleccionModal = ({
         });
       }
       await onHecho();
+      if (await avisarPedidoAjuste(guardada, "La corrección")) return;
       // Faltante de remitos (18/12): lo cargado completó primero lo que ya había salido.
       const cubiertos = guardada?.faltantesCubiertos || 0;
       Swal.fire({
@@ -502,8 +504,9 @@ const RecoleccionHuevosPage = () => {
     });
     if (!isConfirmed) return;
     try {
-      await eliminarRecoleccionHuevos(rec._id);
+      const r = await eliminarRecoleccionHuevos(rec._id);
       await cargar();
+      if (await avisarPedidoAjuste(r, "La eliminación")) return;
       Swal.fire({ icon: "success", title: "Recolección eliminada", timer: 1500, showConfirmButton: false });
     } catch (err) {
       Swal.fire("No se puede eliminar", err.message, "error");

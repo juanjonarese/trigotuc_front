@@ -30,6 +30,7 @@ const AjusteHuevoModal = ({ huevos = [], onClose, onGuardado }) => {
   const hayError = filas.some((f) => f.cargado && (f.sale < 0 || !Number.isInteger(Number(contados[f.producto]))));
 
   const guardar = async () => {
+    if (!observaciones.trim()) { Swal.fire("Falta la causa", "Escribí por qué hay diferencia.", "warning"); return; }
     setSaving(true);
     try {
       const s = await ajustarHuevosForratuc({
@@ -99,7 +100,7 @@ const AjusteHuevoModal = ({ huevos = [], onClose, onGuardado }) => {
                   </tbody>
                 </table>
               )}
-              <input className="form-control form-control-sm" placeholder="Observaciones (opcional)" value={observaciones}
+              <input className="form-control form-control-sm" placeholder="Causa de la diferencia (obligatoria)" value={observaciones}
                 onChange={(e) => setObservaciones(e.target.value)} />
 
               {ajustes.length > 0 && (

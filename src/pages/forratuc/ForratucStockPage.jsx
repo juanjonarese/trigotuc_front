@@ -7,7 +7,7 @@ import { BADGE_ESPECIE, especieDe, etiquetaEspecie, claveEntero, claveTrozado } 
 import { formatearFechaLocal } from "../../utils/dateUtils";
 import { imprimirConteoDepositos, imprimirAjusteDeposito } from "../../utils/forratuc/imprimirForratuc";
 import { exportarConteoExcel, grupoDeposito, seccionesConteo } from "../../utils/forratuc/conteoStock";
-import IngresoMercaderiaModal from "../../components/forratuc/IngresoMercaderiaModal";
+import IngresoAjusteModal from "../../components/forratuc/IngresoAjusteModal";
 import AjusteDepositoModal from "../../components/forratuc/AjusteDepositoModal";
 import AjusteHuevoModal from "../../components/forratuc/AjusteHuevoModal";
 import ConteoStockModal from "../../components/forratuc/ConteoStockModal";
@@ -87,7 +87,8 @@ const ForratucStockPage = () => {
   // "Ingresar mercadería" se sacó el 2026-11-06 (el alimento iba a entrar por la
   // Planta) y VOLVIÓ el 2026-11-16 (pedido del usuario: arrancan a vender y la
   // Producción todavía no está en el sistema): un remito con varios renglones,
-  // solo de productos de depósito. Se anula desde el historial.
+  // solo de productos de depósito. Se anula desde el historial. Desde el 28/12, solo por
+  // devolución de un cliente o conteo (IngresoAjusteModal).
   // Planilla de conteo (2026-11-06): una hoja por depósito con lo del sistema y
   // columnas para lo contado y la diferencia (+/−), para el conteo a mano.
   // Desde el 25/11 (pedido del usuario: "seleccionar lo que voy a controlar") se
@@ -351,8 +352,8 @@ const ForratucStockPage = () => {
             {alimento.totalBolsas === 0 && (
               <p className="text-muted small mb-1">
                 <i className="bi bi-info-circle me-1"></i>
-                Los depósitos todavía están vacíos: el alimento entra con <strong>Ingresar mercadería</strong> (o
-                desde la Planta, con una orden de envío). El presupuesto vende de cualquiera de los depósitos.
+                Los depósitos todavía están vacíos: el alimento entra por la pantalla Producción y con los pedidos a
+                Producción. El presupuesto vende de cualquiera de los depósitos.
               </p>
             )}
             {sinPesoBolsa && (
@@ -402,7 +403,9 @@ const ForratucStockPage = () => {
           />
         )}
         {ingresoAbierto && stock && (
-          <IngresoMercaderiaModal
+          <IngresoAjusteModal
+            motivos={stock.motivosIngreso || []}
+            conteoMinimo={stock.conteoMinimo}
             depositos={stock.alimento.depositos.filter((d) => !d.retirado)}
             productos={stock.alimento.productos.filter((p) => p.activo)}
             onClose={() => setIngresoAbierto(false)}
@@ -423,6 +426,7 @@ const ForratucStockPage = () => {
             depositos={stock.alimento.depositos.filter((d) => !d.retirado)}
             productos={stock.alimento.productos.filter((p) => p.activo || p.bolsas !== 0)}
             motivos={stock.motivosAjuste || []}
+            conteoMinimo={stock.conteoMinimo}
             onClose={() => setAjusteAbierto(false)}
             onGuardado={() => { setAjusteAbierto(false); actualizar(); }}
           />

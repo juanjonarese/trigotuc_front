@@ -14,7 +14,7 @@ export const avisarPedidoAjuste = async (respuesta, que = "El ajuste") => {
   await Swal.fire({
     icon: "info",
     title: `Pedido ${escapeHtml(n)} enviado`,
-    html: `${escapeHtml(que)} quedó <strong>pendiente de autorización</strong>: se aplica cuando el Super Admin lo apruebe.`
+    html: `${escapeHtml(que)} quedó <strong>pendiente de autorización</strong>: se aplica cuando lo apruebe ${escapeHtml(respuesta.resuelve || "el Super Admin")}.`
       + "<br><span class=\"text-muted small\">Te llega el aviso cuando lo resuelva.</span>",
   });
   return true;

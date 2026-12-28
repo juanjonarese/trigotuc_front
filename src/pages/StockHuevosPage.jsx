@@ -89,7 +89,7 @@ const TarjetaTotal = ({ cuenta, total, huevosPorMaple }) => (
         {total.enViaje > 0 && (
           <div className="text-muted mt-1" style={{ fontSize: ".72rem" }}>
             <i className="bi bi-truck me-1"></i>
-            + {formatearNumero(total.enViaje)} en viaje (remitos sin recibir, no cuentan todavía)
+            + {formatearNumero(total.enViaje)} sin recibir o a validar (no cuentan todavía)
           </div>
         )}
       </div>
