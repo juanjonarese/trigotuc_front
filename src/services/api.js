@@ -2311,6 +2311,15 @@ export const registrarCompensacion = async (data) => {
   return handleResponse(response);
 };
 
+// Nota de crédito o débito a mano (2026-12-30): { empresa, tipo: "credito" | "debito", documento, importe, motivo }.
+// Si no es el superadmin, vuelve { pendienteAutorizacion, solicitud }.
+export const registrarNotaCuenta = async (data) => {
+  const response = await fetch(`${API_URL}/cuentas-corrientes/notas`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
+
 // Lo pendiente de POLLITOS del cliente en la Avícola, para cobrarlo junto con Forratuc (2026-12-20).
 export const obtenerPollitosClienteForratuc = async (clienteId) => {
   const response = await fetch(`${API_URL}/cuentas-corrientes-forratuc/${clienteId}/pollitos`, { headers: getAuthHeaders() });

@@ -8,5 +8,7 @@ export const MEDIOS_TERCERO = [
   { key: "compensacion", etiqueta: "Compensación", campos: [] },
   // Nota de crédito por mercadería devuelta (2026-12-30, NC-).
   { key: "devolucion", etiqueta: "Devolución de mercadería", campos: [] },
+  // Nota de crédito a mano (2026-12-30).
+  { key: "nota_credito", etiqueta: "Nota de crédito", campos: [] },
 ];
 export const conMediosTercero = (medios = []) => [...medios, ...MEDIOS_TERCERO];

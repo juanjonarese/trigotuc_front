@@ -5,6 +5,7 @@ import Layout from "../components/Layout";
 import BotonExcel from "../components/BotonExcel";
 import RegistrarPagoModal from "../components/forratuc/RegistrarPagoModal";
 import CompensarModal from "../components/CompensarModal";
+import NotaCuentaModal from "../components/NotaCuentaModal";
 import { formatearFechaLocal } from "../utils/dateUtils";
 import { escapeHtml } from "../utils/escapeHtml";
 import { exportarTablaExcel } from "../utils/exportarExcel";
@@ -13,9 +14,9 @@ import { conMediosTercero } from "../utils/pagoTercero";
 
 // Advertencias de crédito (14/12): las de la empresa filtrada (o todas) + la de entre las dos.
 const advertenciasDe = (lista, empresa) => (lista || []).filter((a) => !empresa || !a.empresa || a.empresa === empresa);
-import { imprimirPresupuestoForratuc, imprimirReciboForratuc, imprimirNotaCredito } from "../utils/forratuc/imprimirForratuc";
+import { imprimirPresupuestoForratuc, imprimirReciboForratuc, imprimirNotaCredito, imprimirNotaCuenta } from "../utils/forratuc/imprimirForratuc";
 import { imprimirResumenCuenta, movimientosDelPeriodo, debeVista, haberVista, conSigno, saldoTexto, siglaComprobante } from "../utils/forratuc/imprimirCuentaForratuc";
-import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
+import { imprimirReciboAvicola, imprimirRemitoAvicola, imprimirNotaAvicola } from "../utils/imprimirCtaCteAvicola";
 import {
   obtenerClientes,
   obtenerCuentasCorrientesGrupo,
@@ -190,6 +191,11 @@ const CuentasClientes = ({ selector = null }) => {
     && Object.entries(cuenta.porEmpresa).some(([e, v]) => v.saldoAFavor > 0.005
       && Object.entries(cuenta.porEmpresa).some(([o, w]) => o !== e && w.saldo > 0.005));
   const [compensando, setCompensando] = useState(false);
+  // Nota de crédito / débito a mano (2026-12-30): con autorización del superadmin.
+  const [cargandoNota, setCargandoNota] = useState(false);
+  const esNota = (m) => ["nota_credito", "nota_debito"].includes(m.documento.origen);
+  const imprimirNota = (empresaNota, nota) =>
+    (empresaNota === "avicola" ? imprimirNotaAvicola : imprimirNotaCuenta)(nota, { cliente: cuenta.cliente });
 
   // ── Listado ──────────────────────────────────────────────────────────────
   // Con una empresa elegida, el saldo es el de esa empresa y salen solo los
@@ -278,7 +284,7 @@ const CuentasClientes = ({ selector = null }) => {
   const anular = async (m) => {
     const esCobro = m.tipo === "cobro";
     const esDevolucion = m.documento.origen === "devolucion"; // 30/12: con su mercadería
-    const nombre = esDevolucion ? "la nota de crédito" : esCobro ? "el recibo" : "el remito";
+    const nombre = esNota(m) ? (esCobro ? "la nota de crédito" : "la nota de débito") : esDevolucion ? "la nota de crédito" : esCobro ? "el recibo" : "el remito";
     const motivo = await pedirMotivo(
       `¿Anular ${nombre} ${escapeHtml(m.numero)} de ${escapeHtml(nombreEmpresa(m.empresa))}?`,
       esCobro ? `La deuda del cliente vuelve a subir ${pesos(m.haberTotal ?? m.haber)}.${esDevolucion ? " La mercadería devuelta sale otra vez del depósito." : ""}` : `Sale de la cuenta: la deuda baja ${pesos(m.debeTotal ?? m.debe)}.`
@@ -324,6 +330,7 @@ const CuentasClientes = ({ selector = null }) => {
   };
 
   const imprimirMovimiento = (m) => {
+    if (esNota(m)) return imprimirNota(m.empresa, m.documento);
     if (m.empresa === "avicola") {
       if (m.tipo === "cobro") imprimirReciboAvicola(m.documento, { medios: conMediosTercero(medios.avicola), cliente: cuenta.cliente });
       else imprimirRemitoAvicola(m.documento, { cliente: cuenta.cliente });
@@ -337,13 +344,14 @@ const CuentasClientes = ({ selector = null }) => {
   };
 
   // Qué botones lleva cada renglón (los mismos que en la pantalla de su empresa).
-  const puedeImprimir = (m) => (m.empresa === "avicola"
+  const puedeImprimir = (m) => esNota(m) || (m.empresa === "avicola"
     ? !(m.tipo === "cobro" && m.documento.origen === "saldo_inicial")
     : m.tipo !== "comprobante" && m.documento.origen !== "saldo_inicial");
   // Las órdenes de carga del frigorífico (08/12) y las de pollitos (14/12) llevan precios de la lista.
   const llevaPrecios = (m) => m.empresa === "avicola" && ["orden_carga", "orden_pollitos"].includes(m.documento.origen);
   // Un presupuesto de Forratuc se anula desde Presupuestos; una orden de carga, revirtiendo la carga.
-  const puedeAnular = (m) => !llevaPrecios(m) && !(m.empresa === "forratuc" && m.tipo === "presupuesto");
+  // Las notas a mano (30/12) las anula solo el superadmin.
+  const puedeAnular = (m) => (!esNota(m) || esSuperadmin) && !llevaPrecios(m) && !(m.empresa === "forratuc" && m.tipo === "presupuesto");
 
   const nombreMedio = (m, p) => conMediosTercero(medios[m.empresa]).find((x) => x.key === p.medio)?.etiqueta || p.medio;
 
@@ -351,9 +359,12 @@ const CuentasClientes = ({ selector = null }) => {
   const detalleDevolucion = (d) => `Devolución del ${d.devolucion?.numero || ""}: ` +
     (d.devolucion?.lineas || []).map((l) => `${l.cantidad} ${l.descripcion} ${pesos(l.precioUnitario)}`).join(" · ");
 
+  const detalleNota = (d) => `Ajuste del ${d.nota?.numero || ""}: ${d.observaciones || ""}`;
+
   // Detalle del renglón, como en la pantalla de su empresa (texto para el papel y el Excel).
   const detalleTexto = (m) => {
     const d = m.documento;
+    if (esNota(m)) return detalleNota(d);
     if (m.tipo === "cobro") {
       if (d.origen === "saldo_inicial") return d.observaciones || "";
       if (d.origen === "devolucion") return detalleDevolucion(d);
@@ -391,6 +402,7 @@ const CuentasClientes = ({ selector = null }) => {
   // par ("1 FILETE CLASE A $ 15.000,00"); el cobro, con los medios y lo que cancela.
   const detalleResumido = (m) => {
     const d = m.documento;
+    if (esNota(m)) return detalleNota(d);
     if (m.tipo === "cobro") {
       if (d.origen === "saldo_inicial") return d.observaciones || "";
       if (d.origen === "devolucion") return detalleDevolucion(d);
@@ -428,6 +440,7 @@ const CuentasClientes = ({ selector = null }) => {
       ? <span className="badge bg-warning text-dark ms-2">debe {pesos(e.pendiente)}</span>
       : null);
     if (d.origen === "devolucion") return detalleDevolucion(d);
+    if (d.origen === "nota_credito") return detalleNota(d);
     if (m.tipo === "cobro" && d.origen !== "saldo_inicial") {
       const imp = d.imputaciones || [];
       return (
@@ -527,6 +540,12 @@ const CuentasClientes = ({ selector = null }) => {
                 {empresasCobro.length > 1 || empresas.length > 1 ? `Pago ${e.nombre}` : "Registrar pago"}
               </button>
             ))}
+            {clienteSel && cuenta && (
+              <button className="btn btn-outline-primary btn-sm" onClick={() => setCargandoNota(true)}
+                title="Corregir el importe de un presupuesto o una orden de carga ya emitidos">
+                <i className="bi bi-plus-slash-minus me-1"></i>Nota de crédito / débito
+              </button>
+            )}
             {clienteSel && puedeCompensar && (
               <button className="btn btn-outline-primary btn-sm" onClick={() => setCompensando(true)}
                 title="Aplicar el saldo a favor de una empresa a lo que debe en la otra (solo Super Admin)">
@@ -892,6 +911,17 @@ const CuentasClientes = ({ selector = null }) => {
           <CompensarModal clienteId={clienteSel} clienteNombre={cuenta?.cliente?.razonSocial}
             onClose={() => setCompensando(false)}
             onHecho={() => { setCompensando(false); refrescar(); }} />
+        )}
+
+        {/* ══ MODAL: NOTA DE CRÉDITO / DÉBITO (30/12) ══ */}
+        {cargandoNota && clienteSel && cuenta && (
+          <NotaCuentaModal cuenta={cuenta} empresaInicial={empresa}
+            onClose={() => setCargandoNota(false)}
+            onHecho={(nota) => {
+              setCargandoNota(false);
+              refrescar();
+              if (nota) imprimirNota(nota.empresa, nota);
+            }} />
         )}
 
         {/* ══ MODAL: REGISTRAR PAGO (de una empresa) ══ */}

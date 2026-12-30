@@ -407,6 +407,19 @@ export const imprimirNotaCredito = (nc, { cliente = null } = {}) => {
     copiaRemitoValorizado(c, "DUPLICADO", cliente, op))));
 };
 
+// Nota de crédito o débito a mano (2026-12-30): el importe que se corrige y de qué comprobante.
+export const imprimirNotaCuenta = (n, { cliente = null, emisor, firma } = {}) => {
+  const credito = n.origen === "nota_credito";
+  const titulo = credito ? "NOTA DE CRÉDITO" : "NOTA DE DÉBITO";
+  const c = { ...n, lineas: [{ descripcion: `Ajuste del ${n.nota?.numero || ""}: ${n.observaciones || ""}`, importe: n.total }] };
+  const op = {
+    titulo, emisor, firma,
+    leyenda: credito ? "Descontado de la cuenta corriente del cliente." : "Sumado a la cuenta corriente del cliente.",
+  };
+  imprimirHtml(documento(`${credito ? "Nota de crédito" : "Nota de débito"} ${n.numero || ""}`, duplicado(
+    copiaRemitoValorizado(c, "ORIGINAL", cliente, op), true, copiaRemitoValorizado(c, "DUPLICADO", cliente, op))));
+};
+
 export const imprimirRemitoValorizado = (comprobante, { cliente = null, emisor, firma } = {}) => {
   const entra = (comprobante.lineas || []).length <= RENGLONES_MEDIA_HOJA;
   imprimirHtml(documento(`Remito ${comprobante.numero || ""}`, duplicado(
