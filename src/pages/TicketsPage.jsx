@@ -12,7 +12,8 @@ import { TIPO_TICKET, estadoTicket, avisarCambioTickets } from "../utils/tickets
 /**
  * Tickets (2026-12-30, pedido del usuario): el registro de los cambios, errores y
  * consultas del cliente. Cada uno dice de qué empresa y sección es, lleva la
- * conversación, se finaliza y se reabre. El que atiende es el superadmin.
+ * conversación, se finaliza y se reabre. El que atiende es el desarrollador
+ * (sin uno cargado, el superadmin).
  *
  * Lo que se escribe acá respeta minúsculas (`data-minusculas`): es una charla, no un dato.
  */
@@ -129,7 +130,7 @@ const Mensaje = ({ m }) => (
   </div>
 );
 
-const DetalleTicket = ({ id, atiende, onCerrar, onCambio }) => {
+const DetalleTicket = ({ id, atiende, puedeFinalizar, onCerrar, onCambio }) => {
   const [t, setT] = useState(null);
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -163,7 +164,7 @@ const DetalleTicket = ({ id, atiende, onCerrar, onCambio }) => {
             aria-label={abierto ? "Respuesta" : "Motivo para reabrir"}
             placeholder={abierto ? "Escribí una respuesta…" : "Para reabrirlo, contá qué faltó o qué se entendió mal…"} />
           <div className="d-flex justify-content-end gap-2">
-            {abierto && atiende && (
+            {abierto && puedeFinalizar && (
               <button className="btn btn-success" disabled={ocupado} onClick={() => hacer(finalizarTicket)}
                 title="Lo que escribiste queda como comentario final">
                 <i className="bi bi-check-circle me-1"></i>{texto.trim() ? "Responder y finalizar" : "Finalizar"}
@@ -220,7 +221,7 @@ const TicketsPage = () => {
     return () => { vigente = false; };
   }, []);
 
-  const atiende = !!constantes?.puedeFinalizar;
+  const atiende = !!constantes?.atiende;
   const varios = !!constantes?.veTodos;
   const lista = tickets || [];
   const poner = (campo, valor) => setFiltros((f) => ({ ...f, [campo]: valor, ...(campo === "empresa" ? { seccion: "" } : {}) }));
@@ -327,7 +328,7 @@ const TicketsPage = () => {
             Swal.fire({ icon: "success", title: `Ticket ${t.numero} creado`, timer: 1500, showConfirmButton: false });
           }} />
       )}
-      {elegido && constantes && <DetalleTicket key={elegido} id={elegido} atiende={atiende} onCerrar={cerrar} onCambio={cargar} />}
+      {elegido && constantes && <DetalleTicket key={elegido} id={elegido} atiende={atiende} puedeFinalizar={constantes.puedeFinalizar} onCerrar={cerrar} onCambio={cargar} />}
     </Layout>
   );
 };

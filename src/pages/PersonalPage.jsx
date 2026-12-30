@@ -8,6 +8,11 @@ import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
 import "../css/Tablas.css";
 
+// El rol como se elige acá (2026-12-30): "desarrollador" es un superadmin con la marca
+// `desarrollador` (utils/roles.js del back): hace lo mismo y recibe los avisos de tickets.
+const rolDe = (u) => (u.desarrollador ? "desarrollador" : u.rolUsuario);
+const esTotal = (rol) => rol === "superadmin" || rol === "desarrollador";
+
 const PersonalPage = () => {
   const navigate = useNavigate();
   const [usuarios, setUsuarios] = useState([]);
@@ -96,7 +101,7 @@ const PersonalPage = () => {
         emailUsuario: usuario.emailUsuario,
         telefonoUsuario: usuario.telefonoUsuario || "",
         contraseniaUsuario: "",
-        rolUsuario: usuario.rolUsuario,
+        rolUsuario: rolDe(usuario),
         empresas: empresasDe(usuario),
         // null = los de su rol (nadie los tocó).
         permisos: Array.isArray(usuario.permisos) ? usuario.permisos : null,
@@ -180,7 +185,7 @@ const PersonalPage = () => {
       }
     }
 
-    const llevaEmpresas = formData.rolUsuario !== "superadmin";
+    const llevaEmpresas = !esTotal(formData.rolUsuario);
     if (llevaEmpresas && formData.empresas.length === 0) {
       Swal.fire({
         icon: "warning",
@@ -388,7 +393,7 @@ const PersonalPage = () => {
                             usuario.rolUsuario === 'chofer' ? 'bg-dark' :
                             'bg-secondary'
                           }`}>
-                            {usuario.rolUsuario}
+                            {rolDe(usuario)}
                           </span>
                           {usuario.rolUsuario !== "superadmin" && (
                             <div className="small text-muted mt-1">
@@ -429,7 +434,7 @@ const PersonalPage = () => {
                                 usuario.rolUsuario === 'chofer' ? 'bg-dark' :
                                 'bg-secondary'
                               }`}>
-                                {usuario.rolUsuario}
+                                {rolDe(usuario)}
                               </span>
                               {usuario.rolUsuario !== "superadmin" && (
                                 <div className="small text-muted mt-1">
@@ -692,6 +697,7 @@ const PersonalPage = () => {
                             <option value="chofer">Chofer (Carga y entrega de pedidos)</option>
                             <option value="admin">Admin (Todo, menos usuarios y el reset de Reproductoras)</option>
                             <option value="superadmin">Super Admin (Acceso total)</option>
+                            <option value="desarrollador">Desarrollador (Acceso total y recibe los tickets)</option>
                           </select>
                           <div className="form-text">
                             <small>
@@ -706,7 +712,7 @@ const PersonalPage = () => {
 
                       {/* Empresas del grupo: se tildan en cualquier rol menos el
                           superadmin, que ve todas (2026-10-26). */}
-                      {formData.rolUsuario !== "superadmin" && (
+                      {!esTotal(formData.rolUsuario) && (
                         <div className="mb-3">
                           <label className="form-label">
                             Empresas a las que entra <span className="text-danger">*</span>
@@ -740,7 +746,7 @@ const PersonalPage = () => {
                       )}
 
                       {/* Permisos por usuario (2026-11-30): qué pantallas y acciones tiene. */}
-                      {formData.rolUsuario !== "superadmin" && formData.rolUsuario !== "chofer" && catalogoPermisos && (
+                      {!esTotal(formData.rolUsuario) && formData.rolUsuario !== "chofer" && catalogoPermisos && (
                         <div className="mb-3">
                           <label className="form-label">Accesos</label>
                           <TablaPermisos
