@@ -21,6 +21,7 @@ let siguiente = 1;
 const renglonVacio = () => ({ id: siguiente++, alimento: "", cantidad: "" });
 const UNIDAD = { bolsa: "bolsas", unidad: "unidades", caja: "cajas", maple: "maples", kg: "kg" };
 const fmt = (n) => Number(n || 0).toLocaleString("es-AR");
+const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 const avisar = (titulo, texto) => Swal.fire(titulo, texto, "warning");
 
 const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], conteoMinimo = 10, onClose, onGuardado }) => {
@@ -68,6 +69,25 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
 
   // Los renglones con tope: lo vendido que falta volver.
   const conTope = motivo === "devolucion_cliente" ? presupuesto?.lineas : null;
+  // Lo que baja de la cuenta corriente (30/12): lo devuelto al precio del presupuesto + el flete
+  // de esas bolsas. La cuenta buena la hace el back (devolucionForratuc.services).
+  const credito = (() => {
+    if (!presupuesto?.enCuenta || !conTope) return null;
+    let productos = 0;
+    let bolsas = 0;
+    for (const l of conTope) {
+      let resta = Math.max(0, Number(cantidades[l.alimento]) || 0);
+      for (const t of l.tramos || []) {
+        const n = Math.min(resta, t.cantidad);
+        productos += n * t.precio;
+        resta -= n;
+        if (l.conFlete) bolsas += n;
+      }
+    }
+    const conFlete = presupuesto.flete ? Math.min(bolsas, presupuesto.flete.quedan) : 0;
+    const flete = conFlete * (presupuesto.flete?.precio || 0);
+    return { productos, conFlete, flete, total: productos + flete };
+  })();
   const pasaMinimo = motivo === "conteo" && renglones.some((r) => Number(r.cantidad) > conteoMinimo);
 
   const guardar = async (e) => {
@@ -188,6 +208,15 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
                 </table>
               )}
 
+              {conTope && (credito ? (
+                <div className="alert alert-info small py-2 mb-2">
+                  Baja la cuenta corriente del cliente en <strong>{pesos(credito.total)}</strong>
+                  {credito.total > 0 && <> (mercadería {pesos(credito.productos)}{credito.conFlete > 0 && <> + flete de {fmt(credito.conFlete)} bolsas {pesos(credito.flete)}</>})</>}
+                </div>
+              ) : (
+                <div className="alert alert-secondary small py-2 mb-2">Presupuesto de contado: solo entra la mercadería, no hay cuenta corriente que bajar.</div>
+              ))}
+
               {motivo === "conteo" && (
                 <>
                   <table className="table table-sm align-middle mb-2">
@@ -242,7 +271,7 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
               <div className="alert alert-light border small mt-3 mb-0">
                 <i className="bi bi-info-circle me-1"></i>
                 Entra con la fecha y hora de hoy.
-                {motivo === "devolucion_cliente" && " La autoriza el responsable de devoluciones. Solo mueve el stock: no cambia el importe del presupuesto ni la cuenta corriente."}
+                {motivo === "devolucion_cliente" && " La autoriza el responsable de devoluciones. Si es en cuenta corriente, la deuda baja recién cuando se aprueba."}
                 {motivo === "conteo" && " Lo autoriza el Super Admin."}
                 {!motivo && " Lo que se elabora entra por la pantalla Producción; lo roto, solo, con el ajuste por rotura; el pollo, los huevos y los pollitos, por los envíos de cada área."}
               </div>

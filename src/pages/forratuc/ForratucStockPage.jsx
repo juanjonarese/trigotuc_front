@@ -157,7 +157,7 @@ const ForratucStockPage = () => {
       title: esAjuste ? "¿Anular este ajuste?" : "¿Anular este ingreso?",
       text: esAjuste
         ? `${m.comprobanteAjuste ? `Se anula el ajuste ${m.comprobanteAjuste} entero (todos sus renglones). ` : ""}La mercadería vuelve al depósito.`
-        : m.detalle,
+        : `${m.titulo}. ${/devoluci/i.test(m.titulo || "") ? "Se anula la devolución entera y, si había bajado la cuenta corriente, la deuda vuelve. " : ""}${m.detalle || ""}`,
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Sí, anular",

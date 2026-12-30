@@ -239,6 +239,7 @@ const PopupAjustesStock = () => {
                             <i className="bi bi-exclamation-triangle-fill me-2"></i>{s.vista.aviso}
                           </div>
                         )}
+                        {s.vista?.credito && <div className="alert alert-info small py-2 mb-2"><i className="bi bi-cash-coin me-1"></i>{s.vista.credito}</div>}
                         {s.motivo && <div className="small mb-2"><span className="text-muted">Motivo:</span> {s.motivo}</div>}
                         <div className="table-responsive">
                           <table className="table table-sm align-middle mb-2 small">

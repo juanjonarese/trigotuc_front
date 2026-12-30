@@ -13,7 +13,7 @@ import { conMediosTercero } from "../utils/pagoTercero";
 
 // Advertencias de crédito (14/12): las de la empresa filtrada (o todas) + la de entre las dos.
 const advertenciasDe = (lista, empresa) => (lista || []).filter((a) => !empresa || !a.empresa || a.empresa === empresa);
-import { imprimirPresupuestoForratuc, imprimirReciboForratuc } from "../utils/forratuc/imprimirForratuc";
+import { imprimirPresupuestoForratuc, imprimirReciboForratuc, imprimirNotaCredito } from "../utils/forratuc/imprimirForratuc";
 import { imprimirResumenCuenta, movimientosDelPeriodo, debeVista, haberVista, conSigno, saldoTexto, siglaComprobante } from "../utils/forratuc/imprimirCuentaForratuc";
 import { imprimirReciboAvicola, imprimirRemitoAvicola } from "../utils/imprimirCtaCteAvicola";
 import {
@@ -277,10 +277,11 @@ const CuentasClientes = ({ selector = null }) => {
   // ── Acciones (cada una, con la ruta de su empresa) ───────────────────────
   const anular = async (m) => {
     const esCobro = m.tipo === "cobro";
-    const nombre = esCobro ? "el recibo" : "el remito";
+    const esDevolucion = m.documento.origen === "devolucion"; // 30/12: con su mercadería
+    const nombre = esDevolucion ? "la nota de crédito" : esCobro ? "el recibo" : "el remito";
     const motivo = await pedirMotivo(
       `¿Anular ${nombre} ${escapeHtml(m.numero)} de ${escapeHtml(nombreEmpresa(m.empresa))}?`,
-      esCobro ? `La deuda del cliente vuelve a subir ${pesos(m.haberTotal ?? m.haber)}.` : `Sale de la cuenta: la deuda baja ${pesos(m.debeTotal ?? m.debe)}.`
+      esCobro ? `La deuda del cliente vuelve a subir ${pesos(m.haberTotal ?? m.haber)}.${esDevolucion ? " La mercadería devuelta sale otra vez del depósito." : ""}` : `Sale de la cuenta: la deuda baja ${pesos(m.debeTotal ?? m.debe)}.`
     );
     if (!motivo) return;
     const fn = m.empresa === "avicola"
@@ -326,6 +327,8 @@ const CuentasClientes = ({ selector = null }) => {
     if (m.empresa === "avicola") {
       if (m.tipo === "cobro") imprimirReciboAvicola(m.documento, { medios: conMediosTercero(medios.avicola), cliente: cuenta.cliente });
       else imprimirRemitoAvicola(m.documento, { cliente: cuenta.cliente });
+    } else if (m.documento.origen === "devolucion") {
+      imprimirNotaCredito(m.documento, { cliente: cuenta.cliente });
     } else if (m.tipo === "presupuesto") {
       imprimirPresupuestoForratuc(m.documento, { medios: medios.forratuc });
     } else {
@@ -344,11 +347,16 @@ const CuentasClientes = ({ selector = null }) => {
 
   const nombreMedio = (m, p) => conMediosTercero(medios[m.empresa]).find((x) => x.key === p.medio)?.etiqueta || p.medio;
 
+  // Nota de crédito (30/12): lo que devolvió, con su precio, y de qué presupuesto.
+  const detalleDevolucion = (d) => `Devolución del ${d.devolucion?.numero || ""}: ` +
+    (d.devolucion?.lineas || []).map((l) => `${l.cantidad} ${l.descripcion} ${pesos(l.precioUnitario)}`).join(" · ");
+
   // Detalle del renglón, como en la pantalla de su empresa (texto para el papel y el Excel).
   const detalleTexto = (m) => {
     const d = m.documento;
     if (m.tipo === "cobro") {
       if (d.origen === "saldo_inicial") return d.observaciones || "";
+      if (d.origen === "devolucion") return detalleDevolucion(d);
       const ms = (d.pagos || []).map((p) => nombreMedio(m, p)).join(" + ");
       const imp = (d.imputaciones || []).map((i) => i.numero).join(", ");
       return imp ? `${ms} — cancela ${imp}` : ms;
@@ -385,6 +393,7 @@ const CuentasClientes = ({ selector = null }) => {
     const d = m.documento;
     if (m.tipo === "cobro") {
       if (d.origen === "saldo_inicial") return d.observaciones || "";
+      if (d.origen === "devolucion") return detalleDevolucion(d);
       const ms = (d.pagos || []).map((p) => nombreMedio(m, p)).join(" + ");
       const imp = (d.imputaciones || []).map((i) => i.numero).join(", ");
       return imp ? `${ms} — cancela ${imp}` : ms;
@@ -418,6 +427,7 @@ const CuentasClientes = ({ selector = null }) => {
       : e.pagado > 0
       ? <span className="badge bg-warning text-dark ms-2">debe {pesos(e.pendiente)}</span>
       : null);
+    if (d.origen === "devolucion") return detalleDevolucion(d);
     if (m.tipo === "cobro" && d.origen !== "saldo_inicial") {
       const imp = d.imputaciones || [];
       return (

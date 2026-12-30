@@ -365,13 +365,14 @@ export const imprimirReciboForratuc = (recibo, { medios = [], cliente = null, em
 const copiaRemitoValorizado = (c, rotulo, cliente, op = {}) => `
   <div class="copia">
     ${c.estado === "anulado" ? `<div class="sello">ANULADO</div>` : ""}
-    ${encabezado("REMITO VALORIZADO", rotulo, c, op.emisor)}
+    ${encabezado(op.titulo || "REMITO VALORIZADO", rotulo, c, op.emisor)}
     ${bloqueCliente({
       clienteNombre: c.clienteNombre,
       clienteCuit: cliente?.cuit,
       clienteDomicilio: [cliente?.direccion, cliente?.localidad].filter(Boolean).join(", "),
       clienteTelefono: cliente?.telefono,
     })}
+    ${op.nota ? `<div class="obs">${escapeHtml(op.nota)}</div>` : ""}
     ${c.listaPrecioNombre ? `<div class="obs"><strong>Lista de precios:</strong> ${escapeHtml(c.listaPrecioNombre)}</div>` : ""}
     <table class="detalle">
       <thead><tr><th class="cod">Código</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Kg</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
@@ -386,13 +387,25 @@ const copiaRemitoValorizado = (c, rotulo, cliente, op = {}) => `
     ${c.vencimiento ? `<div class="obs"><strong>Vence:</strong> ${new Date(c.vencimiento).toLocaleDateString("es-AR", { timeZone: "UTC" })}</div>` : ""}
     ${c.sinPrecio ? `<div class="obs"><strong>Atención:</strong> hay renglones sin precio todavía; el total puede cambiar.</div>` : ""}
     <footer>
-      <div class="leyenda">Cargado en la cuenta corriente del cliente.</div>
+      <div class="leyenda">${op.leyenda || "Cargado en la cuenta corriente del cliente."}</div>
       <div class="firmas">
         <div class="firma">Firma ${escapeHtml(op.firma || "Forratuc")}</div>
         <div class="firma">Recibí conforme (firma y aclaración)</div>
       </div>
     </footer>
   </div>`;
+
+// Nota de crédito por mercadería devuelta (2026-12-30): el mismo papel, con lo devuelto y su flete.
+export const imprimirNotaCredito = (nc, { cliente = null } = {}) => {
+  const c = { ...nc, lineas: (nc.devolucion?.lineas || []).map((l) => ({ ...l, producto: l.codigo })) };
+  const op = {
+    titulo: "NOTA DE CRÉDITO", leyenda: "Descontado de la cuenta corriente del cliente.",
+    nota: [`Devolución de mercadería del presupuesto ${nc.devolucion?.numero || ""}`, nc.observaciones].filter(Boolean).join(" — "),
+  };
+  imprimirHtml(documento(`Nota de crédito ${nc.numero || ""}`, duplicado(
+    copiaRemitoValorizado(c, "ORIGINAL", cliente, op), c.lineas.length <= RENGLONES_MEDIA_HOJA,
+    copiaRemitoValorizado(c, "DUPLICADO", cliente, op))));
+};
 
 export const imprimirRemitoValorizado = (comprobante, { cliente = null, emisor, firma } = {}) => {
   const entra = (comprobante.lineas || []).length <= RENGLONES_MEDIA_HOJA;

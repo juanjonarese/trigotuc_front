@@ -22,7 +22,7 @@ export const saldoTexto = (n) => pesos(Math.abs(n || 0) > 0.005 ? n : 0);
 const claseSaldo = (n) => (n > 0.005 ? "debe" : n < -0.005 ? "haber" : "");
 // El comprobante, solo con su SIGLA y número (21/12, pedido del usuario: "no el resto de textos").
 // Los números que ya traen la sigla (REC-, RCA-, OCF-, OCP-, CMP-…) van tal cual.
-const SIGLAS = { Presupuesto: "PRE", Remito: "REM", Recibo: "REC", "Saldo a favor": "SAF", "Orden de carga": "OCF", "Orden de pollitos": "OCP", "Compensación": "CMP" };
+const SIGLAS = { Presupuesto: "PRE", Remito: "REM", Recibo: "REC", "Saldo a favor": "SAF", "Orden de carga": "OCF", "Orden de pollitos": "OCP", "Compensación": "CMP", "Devolución": "NC" };
 export const siglaComprobante = (m) => {
   const numero = String(m.numero || "");
   if (/^[A-ZÁÉÍÓÚÑ]{2,}/i.test(numero)) return numero;
