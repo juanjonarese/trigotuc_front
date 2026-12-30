@@ -604,9 +604,6 @@ const AjusteModal = ({ inicial, silos, destino, tipos, stock, onClose, onHecho }
   const [tipo, setTipo] = useState(inicial.tipo || ajuste?.tipo || "");
   const [kgReal, setKgReal] = useState(edicion ? String(ajuste.kgReal) : "");
   const [motivo, setMotivo] = useState(edicion ? ajuste.motivo || "" : "");
-  const [fecha, setFecha] = useState(
-    edicion ? String(ajuste.fecha).split("T")[0] : obtenerFechaHoy()
-  );
   const [saving, setSaving] = useState(false);
 
   // Lo que el sistema cree que hay de ese (silo, tipo), para mostrar la resta
@@ -632,7 +629,6 @@ const AjusteModal = ({ inicial, silos, destino, tipos, stock, onClose, onHecho }
         await editarAjusteSilo(ajuste._id, {
           kgReal: real,
           motivo: motivo.trim(),
-          fecha: ajustarFechaParaGuardar(fecha),
         });
       } else {
         const r = await ajustarSilo({
@@ -641,7 +637,6 @@ const AjusteModal = ({ inicial, silos, destino, tipos, stock, onClose, onHecho }
           tipo,
           kgReal: real,
           motivo: motivo.trim(),
-          fecha: ajustarFechaParaGuardar(fecha),
         });
         // 14/12: si no es el superadmin, quedó como pedido de autorización.
         if (await avisarPedidoAjuste(r)) { await onHecho(); return; }
@@ -735,12 +730,9 @@ const AjusteModal = ({ inicial, silos, destino, tipos, stock, onClose, onHecho }
                   placeholder="0"
                 />
 
-                <label className="form-label fw-semibold small mb-1">Fecha del recuento</label>
-                <input
-                  type="date" className="form-control form-control-sm mb-2"
-                  value={fecha} onChange={(e) => setFecha(e.target.value)}
-                  disabled={saving} required
-                />
+                <div className="small text-muted mb-2">
+                  Fecha: {edicion ? formatearFechaLocal(ajuste.fecha) : "hoy"} (no se cambia)
+                </div>
 
                 <label className="form-label fw-semibold small mb-1">
                   Por qué se ajusta <span className="text-danger">*</span>

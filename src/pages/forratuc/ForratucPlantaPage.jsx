@@ -448,7 +448,7 @@ const ForratucPlantaPage = () => {
                     {/* Ajuste de stock (2026-12-04): con su permiso (admin por defecto). */}
                     {puedeAjustar && (
                       <button className="btn btn-outline-warning btn-sm"
-                        onClick={() => setModal({ tipo: "ajusteMP", fecha: obtenerFechaHoy(), motivo: "conteo", observaciones: "", contado: {}, filtro: "" })}>
+                        onClick={() => setModal({ tipo: "ajusteMP", motivo: "conteo", observaciones: "", contado: {}, filtro: "" })}>
                         <i className="bi bi-sliders me-1"></i>Ajustar stock
                       </button>
                     )}
@@ -1052,14 +1052,14 @@ const ForratucPlantaPage = () => {
               onSubmit={(e) => {
                 e.preventDefault();
                 hacer(() => ajustarStockMateriaPrima({
-                  fecha: modal.fecha, motivo: modal.motivo, observaciones: modal.observaciones,
+                  motivo: modal.motivo, observaciones: modal.observaciones,
                   lineas: conDato.map((m) => ({ materiaPrima: m._id, kgReal: Number(modal.contado[m._id]) })),
                 }), "Stock ajustado");
               }}>
               <div className="row g-2 mb-2">
                 <div className="col-sm-3">
                   <label className="form-label fw-semibold small mb-1">Fecha</label>
-                  <input type="date" className="form-control form-control-sm" max={obtenerFechaHoy()} value={modal.fecha} required onChange={(e) => set({ fecha: e.target.value })} />
+                  <div className="form-control form-control-sm bg-light">Hoy, {formatearFechaLocal(obtenerFechaHoy() + "T12:00:00.000Z")}</div>
                 </div>
                 <div className="col-sm-4">
                   <label className="form-label fw-semibold small mb-1">Motivo</label>

@@ -201,7 +201,8 @@ const ArticuloModal = ({ articulo, onClose, onMovimiento, onEditar, onEliminar }
                           autoFocus
                         />
                       </div>
-                      <div className="col-6 col-sm-4">
+                      {/* El ajuste es siempre de hoy (30/12). */}
+                      {form.tipo !== "ajuste" && <div className="col-6 col-sm-4">
                         <label className="form-label fw-semibold small">Fecha</label>
                         <input
                           type="date"
@@ -210,7 +211,7 @@ const ArticuloModal = ({ articulo, onClose, onMovimiento, onEditar, onEliminar }
                           onChange={(e) => setForm({ ...form, fecha: e.target.value })}
                           required
                         />
-                      </div>
+                      </div>}
                       <div className="col-12">
                         <label className="form-label small">Motivo <span className="text-muted">(opcional)</span></label>
                         <input
@@ -1083,11 +1084,9 @@ const DescarteCard = ({ onClick }) => (
 
 // ── Modal descarte múltiple ───────────────────────────────────────────────────
 const DescarteModal = ({ articulos, onClose, onGuardado }) => {
-  const hoy = obtenerFechaHoy();
   const [lineas, setLineas]       = useState(
     articulos.map((a) => ({ _id: a._id, nombre: a.nombre, unidad: a.unidad, stockActual: a.stockActual, cantidad: "", motivo: "" }))
   );
-  const [fecha, setFecha]         = useState(hoy);
   const [submitting, setSubmitting] = useState(false);
 
   const setLinea = (id, campo, valor) =>
@@ -1115,7 +1114,6 @@ const DescarteModal = ({ articulos, onClose, onGuardado }) => {
             tipo:     "descarte",
             cantidad: Number(l.cantidad),
             motivo:   l.motivo || "Descarte por rotura/defecto",
-            fecha,
           })
         )
       );
@@ -1150,17 +1148,7 @@ const DescarteModal = ({ articulos, onClose, onGuardado }) => {
               <button className="btn-close" onClick={onClose} disabled={submitting}></button>
             </div>
             <div className="modal-body">
-              <div className="mb-3">
-                <label className="form-label fw-semibold small">Fecha del descarte</label>
-                <input
-                  type="date"
-                  className="form-control form-control-sm"
-                  style={{ maxWidth: 200 }}
-                  value={fecha}
-                  onChange={(e) => setFecha(e.target.value)}
-                  required
-                />
-              </div>
+              <div className="small text-muted mb-2">Queda con la fecha de hoy.</div>
               <div className="table-responsive">
                 <table className="table table-sm align-middle mb-0">
                   <thead className="table-light">
