@@ -261,6 +261,35 @@ alimento" y de Reproductoras: es de mostrador, no del frigorífico. La **ruta** 
 cambió (`/frigorifico/salida-mostrador`), y `seccionDeRuta()` la excluye para que
 no abra la sección Frigorífico.
 
+### Cuentas, cajas y rendiciones (diciembre 2026)
+
+- **Cuentas corrientes unificadas** (`CuentasCorrientesGrupoPage`, desde el 12/12): la
+  abre el ítem "Cuentas corrientes" de cada empresa (`/avicola/…` y
+  `/forratuc/cuentas-corrientes`). Filtros por empresa y por **rubro** (pollitos, pollo
+  eviscerado, forratuc). Convención de signos **solo a la vista** (el back manda saldo =
+  debe − haber, deuda positiva):
+  - Saldo: deuda en **negativo** y rojo, a favor en positivo y verde (`vista()`).
+  - Desde el 18/12 (pedido del cliente): la columna **Debe** muestra los **cobros**
+    ("+", verde) y **Haber** lo que el cliente **debe** ("−", rojo). Helpers
+    `debeVista` / `haberVista` / `conSigno` en `utils/forratuc/imprimirCuentaForratuc.js`,
+    los mismos en pantalla, resumen impreso y Excel.
+  - Con un rubro elegido, debe, haber y saldo corrido son la parte de ese rubro
+    (`m.porRubro` del back); lo "a cuenta" sin imputar no es de ningún rubro.
+- **Caja por usuario** de Forratuc (`/forratuc/caja`) y **Rendición de pollitos**
+  (`/forratuc/rendicion-pollitos`, `RendicionPollitosPage`, reutiliza `CajaPorUsuarioPage`).
+- **Rendiciones pendientes** (`/rendiciones`, `RendicionesPendientesPage`, 18/12): ruta
+  del grupo, ítem junto a Actividad (permiso `rendiciones`). Cada usuario ve su deuda;
+  el superadmin (o `rendiciones.todas`) la de todos y salda los faltantes de caja.
+- **Remitos de huevos con faltante** (`RemitosHuevosPage`, 18/12): se puede emitir con
+  más huevos que los recolectados cargados; confirma con un aviso, muestra "faltan N
+  (24 hs)" y, con un faltante vencido, bloquea "Nuevo remito". El stock se pide con
+  `obtenerStockGranja({ conPostura: true })`.
+- **Consultas periódicas**: con `cadaTanto(fn, ms)` (`utils/sondeo.js`), que consulta
+  solo con la pestaña a la vista (alerta de conexiones de Atlas, 18/12). No usar
+  `setInterval` suelto para pedir datos.
+- **Errores del back con datos**: `handleResponse` pasa campos extra del error (ej.
+  `codigo: "lista_avicola_cambio"` + `listaPrecioAvicola` al emitir un presupuesto).
+
 ## Important Notes
 
 - `DashboarPage.jsx` — typo en el nombre, **no renombrar** (rompería imports).
