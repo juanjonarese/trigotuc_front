@@ -4,8 +4,8 @@ import { contarTickets } from "../services/api";
 import { cadaTanto } from "../utils/sondeo";
 import { EVENTO_TICKETS } from "../utils/tickets";
 
-// Tickets en el menú (2026-12-30), con el numerito: al superadmin, los que esperan
-// su respuesta; a los demás, los suyos con algo sin leer.
+// Tickets en el menú (2026-12-30), primero de todo, con el número en rojo de
+// los que están sin finalizar: no se va por leerlos ni contestarlos.
 const ItemMenuTickets = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -26,7 +26,7 @@ const ItemMenuTickets = () => {
     >
       <i className="bi bi-chat-left-text fs-5"></i>
       <span>Tickets</span>
-      {cantidad > 0 && <span className="badge rounded-pill bg-warning text-dark ms-auto" title="Tickets para ver">{cantidad}</span>}
+      {cantidad > 0 && <span className="badge rounded-pill bg-danger ms-auto" title="Tickets sin finalizar">{cantidad}</span>}
     </a>
   );
 };

@@ -187,6 +187,8 @@ const Layout = ({ children }) => {
         </div>
 
         <nav className="sidebar-nav flex-grow-1 p-3">
+          {/* Tickets (30/12): del grupo, primero en el menú de todas las empresas. */}
+          {tienePermiso("tickets") && <ItemMenuTickets />}
           {/* Multiempresa: cada empresa tiene su menú (MENUS, arriba). Los
               ítems del grupo van adentro, donde cada menú los ubica. */}
           <Menu
@@ -315,9 +317,6 @@ const Layout = ({ children }) => {
                     <span>Rendiciones pendientes</span>
                   </a>
                 )}
-
-                {/* Tickets (30/12): pedidos, errores y consultas sobre el sistema. */}
-                {tienePermiso("tickets") && <ItemMenuTickets />}
 
                 {/* Actividad: solo superadmin. El log dice quién hizo cada cosa,
                     incluido el propio admin, así que mirarlo es del que audita.
