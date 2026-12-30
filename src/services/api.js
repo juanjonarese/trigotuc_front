@@ -2508,3 +2508,16 @@ export const obtenerCobranzasRendidas = async ({ desde, hasta } = {}) => {
   const q = new URLSearchParams(Object.entries({ desde, hasta }).filter(([, v]) => v));
   return handleResponse(await fetch(`${API_URL}/rendiciones/cobros/rendidos?${q}`, { headers: getAuthHeaders() }));
 };
+
+// ── TICKETS (2026-12-30) ────────────────────────────────────────────────────
+const ticketGet = async (ruta) => handleResponse(await fetch(`${API_URL}/tickets${ruta}`, { headers: getAuthHeaders() }));
+const ticketPost = async (ruta, body) =>
+  handleResponse(await fetch(`${API_URL}/tickets${ruta}`, { method: "POST", headers: getAuthHeaders(), body: JSON.stringify(body) }));
+export const obtenerConstantesTickets = () => ticketGet("/constantes");
+export const contarTickets = () => ticketGet("/contador");
+export const obtenerTickets = () => ticketGet("");
+export const obtenerTicket = (id) => ticketGet(`/${id}`);
+export const crearTicket = (datos) => ticketPost("", datos);
+export const responderTicket = (id, texto) => ticketPost(`/${id}/respuestas`, { texto });
+export const finalizarTicket = (id, texto) => ticketPost(`/${id}/finalizar`, { texto });
+export const reabrirTicket = (id, texto) => ticketPost(`/${id}/reabrir`, { texto });
