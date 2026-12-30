@@ -1693,7 +1693,7 @@ const IncubadoraPage = () => {
         obtenerOcupacionMaquinas(),
         obtenerRemitosPendientes(),
       ]);
-      setAValidar((Array.isArray(pend) ? pend : []).filter((r) => r.clase === "api"));
+      setAValidar((Array.isArray(pend) ? pend : []).filter((r) => r.clase === "api" || r.clase === "mixto"));
       setConstantes(cons);
       setEstado(est);
       setStock(Array.isArray(stk) ? stk : []);

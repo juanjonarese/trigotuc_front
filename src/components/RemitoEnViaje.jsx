@@ -8,6 +8,7 @@ import {
   TIPOS_HUEVO_INCUBABLES,
   CLASES_REMITO,
   etiquetaClaseRemito,
+  remitoLlevaApi,
 } from "../utils/reproductoresUtils";
 import { escapeHtml } from "../utils/escapeHtml";
 import { tienePermiso } from "../utils/permisos";
@@ -16,7 +17,9 @@ import Swal from "sweetalert2";
 /**
  * Remito cargado que todavía no entró al stock de Trigotuc:
  *  - los de API (2026-12-28): esperan que el responsable de la incubadora controle
- *    las cantidades y los valide: entra lo que contó y la diferencia queda registrada;
+ *    las cantidades y los valide: entra lo que contó y la diferencia queda registrada.
+ *    En el de API + consumo (2026-12-30) el consumo ya entró al cargarlo: se
+ *    muestran y se cuentan solo las líneas de API;
  *  - los que cargó la GRANJA y quedaron en viaje (hasta el 2026-12-26): se reciben
  *    escribiendo el código de envío anotado en el papel.
  */
@@ -29,14 +32,22 @@ const incubablesDe = (remito) =>
 const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
   const [saving, setSaving] = useState(false);
   // El API lo valida el responsable de la incubadora: controla (y corrige) las cantidades.
-  const esApi = remito.clase === "api";
+  const esApi = remitoLlevaApi(remito.clase);
+  const esMixto = remito.clase === "mixto";
   const puede = !esApi || tienePermiso("repro.recepcion-huevos.validar-api");
   const conControl = esApi && puede;
   const [contados, setContados] = useState(() => (remito.lineas || []).map((l) => String(l.huevos)));
   const contado = (i) => Number(contados[i]) || 0;
-  const totalContado = (remito.lineas || []).reduce((s, l, i) => s + contado(i), 0);
-  const hayCambios = (remito.lineas || []).some((l, i) => contado(i) !== l.huevos);
-  const entran = conControl ? totalContado : remito.huevosTotales;
+  // Las líneas que se controlan acá, con su índice en el remito. En el mixto, solo
+  // las de API: el consumo ya entró.
+  const visibles = (remito.lineas || [])
+    .map((l, i) => ({ ...l, i }))
+    .filter((l) => !esMixto || TIPOS_HUEVO_INCUBABLES.includes(l.tipo));
+  const totalContado = visibles.reduce((s, l) => s + contado(l.i), 0);
+  const hayCambios = visibles.some((l) => contado(l.i) !== l.huevos);
+  const totalVisible = visibles.reduce((s, l) => s + l.huevos, 0);
+  const entran = conControl ? totalContado : esMixto ? totalVisible : remito.huevosTotales;
+  const consumoYaEntro = esMixto ? remito.huevosTotales - totalVisible : 0;
   const datosRecepcion = (codigo) => ({
     codigo,
     lineas: conControl
@@ -61,11 +72,11 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
   // controlar contra el papel antes de aceptarlo. Los remitos viejos no
   // guardaban el galpón en la línea: se usa el del plantel.
   const porPlantel = {};
-  for (const [i, l] of (remito.lineas || []).entries()) {
+  for (const l of visibles) {
     const galpon = l.galpon ?? l.lote?.galpon;
     const n = `${galpon != null ? `Galpón ${galpon} · ` : ""}#${l.lote?.numeroLote ?? "?"}`;
     if (!porPlantel[n]) porPlantel[n] = [];
-    porPlantel[n].push({ ...l, i });
+    porPlantel[n].push(l);
   }
 
   const handleRecibir = async () => {
@@ -75,11 +86,11 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
     }
     const resumen =
       (conControl && hayCambios
-        ? `Hay <strong>diferencia</strong>: estaban cargados <strong>${formatearNumero(remito.huevosTotales)}</strong> y contaste ` +
+        ? `Hay <strong>diferencia</strong>: estaban cargados <strong>${formatearNumero(totalVisible)}</strong> y contaste ` +
           `<strong>${formatearNumero(entran)}</strong>. Queda registrada en el remito; el stock de la granja no cambia.<br/>`
         : "") +
       `Entran <strong>${formatearNumero(entran)}</strong> huevos a Trigotuc` +
-      (remito.clase === "api" || (!remito.clase && api > 0)
+      (esApi || (!remito.clase && api > 0)
         ? ` (${formatearNumero(api)} de API incubable).`
         : ".");
 
@@ -175,6 +186,13 @@ const RemitoEnViaje = ({ remito, constantes, onRecibido }) => {
             {formatearFechaLocal(remito.fecha)} · desde {remito.origen || "Cañete"}
             {remito.registradoPor?.nombreUsuario && ` · cargó ${remito.registradoPor.nombreUsuario}`}
           </div>
+          {esMixto && consumoYaEntro > 0 && (
+            <div className="alert alert-light border py-1 px-2 small mb-2">
+              <i className="bi bi-egg me-1 text-primary"></i>
+              Trae también <strong>{formatearNumero(consumoYaEntro)}</strong> de consumo, que ya entró a la venta al cargarlo.
+              Acá se valida solo el API.
+            </div>
+          )}
 
           <div className="row g-2 text-center mb-2">
             <div className="col-6">

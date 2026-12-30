@@ -23,6 +23,7 @@ import {
   nombreGalpon,
   CLASES_REMITO,
   etiquetaClaseRemito,
+  remitoLlevaApi,
 } from "../utils/reproductoresUtils";
 import { avisarPedidoAjuste, esSuperadmin } from "../utils/pedidoAjuste";
 import { exportarTablaExcel } from "../utils/exportarExcel";
@@ -60,7 +61,7 @@ const BadgeClase = ({ clase }) => {
 
 // El API cargado espera la validación de la incubadora (2026-12-28); lo demás sin
 // recibir es lo que la granja dejó en viaje.
-const textoPendiente = (r) => (r.clase === "api" ? "A validar" : "En viaje");
+const textoPendiente = (r) => (remitoLlevaApi(r.clase) ? "A validar" : "En viaje");
 
 // Lo contado al validar que no coincidió con lo cargado: "entraron 1.400 (−100)".
 const textoDiferencia = (r) =>
@@ -82,8 +83,9 @@ const textoDiferencia = (r) =>
 // disponible en la granja, y arranca precargado con sus propias cantidades.
 const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) => {
   const editando = !!remito;
-  // API o consumo (2026-10-04): van en remitos separados. Un remito anterior
-  // (sin clase) se sigue editando con todos los tipos.
+  // API o consumo (2026-10-04): van en remitos separados, o los dos en el mismo
+  // papel (API + consumo, 2026-12-30). Un remito anterior (sin clase) se sigue
+  // editando con todos los tipos.
   const [claseRemito, setClaseRemito] = useState(remito?.clase || null);
   const tiposVisibles = claseRemito
     ? TIPOS_HUEVO.filter((t) => CLASES_REMITO.find((c) => c.key === claseRemito).tipos.includes(t.key))
@@ -232,7 +234,7 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!claseRemito && !editando) {
-      Swal.fire("¿API o consumo?", "Elegí qué trae el remito: se cargan por separado.", "warning");
+      Swal.fire("¿Qué trae el remito?", "Elegí si trae API, consumo o API + consumo.", "warning");
       return;
     }
     if (!numeroRemito.trim()) {
@@ -292,6 +294,8 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
           `${formatearNumero(guardado.huevosTotales)} huevos ` +
           (guardado.recibido !== false
             ? "disponibles en Trigotuc"
+            : guardado.clase === "mixto"
+            ? "cargados: el consumo ya está disponible y el API queda a validar por el responsable de la incubadora"
             : guardado.clase === "api"
             ? "a validar por el responsable de la incubadora"
             : "en viaje a Trigotuc"),
@@ -331,14 +335,15 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                   Copiá del remito de papel cuántos huevos llegaron de cada galpón. Al guardar
                   salen del stock de la granja. El <strong>consumo</strong> entra directo a la venta;
                   el <strong>API</strong> queda <strong>a validar</strong> y entra a la incubadora
-                  cuando lo controla su responsable. Si la granja todavía no cargó
+                  cuando lo controla su responsable. Si el papel trae los dos, elegí{" "}
+                  <strong>API + consumo</strong>. Si la granja todavía no cargó
                   esa recolección, se recibe igual y su stock queda en <strong>negativo</strong>{" "}
                   hasta que la carguen.
                 </div>
 
-                {/* API o consumo: se cargan por separado. */}
+                {/* API, consumo o los dos en el mismo papel (30/12). */}
                 <div className="row g-3 mb-3">
-                  <div className="col-md-8 col-lg-6">
+                  <div className="col-md-10 col-lg-8">
                     <label className="form-label fw-semibold">
                       ¿Qué trae el remito? <span className="text-danger">*</span>
                     </label>
@@ -353,7 +358,9 @@ const RemitoModal = ({ stockGranja, constantes, remito, onClose, onGuardado }) =
                           <i className={`bi ${c.icono} me-1`}></i>
                           {c.label}
                           <span className="d-block small" style={{ fontSize: ".72rem" }}>
-                            {c.tipos.map((k) => etiquetaTipoHuevo(k)).join(" + ")}
+                            {c.key === "mixto"
+                              ? "los dos en el mismo papel"
+                              : c.tipos.map((k) => etiquetaTipoHuevo(k)).join(" + ")}
                           </span>
                         </button>
                       ))}
@@ -629,11 +636,13 @@ const DetalleRemitoModal = ({ remito, constantes, onClose }) => (
               <div className="col-12">
                 <span className="text-muted">Recepción:</span>{" "}
                 {remito.recibido === false
-                  ? remito.clase === "api"
+                  ? remito.clase === "mixto"
+                    ? "el consumo ya entró; el API está a validar por el responsable de la incubadora"
+                    : remito.clase === "api"
                     ? "a validar por el responsable de la incubadora"
                     : "en viaje, todavía no se recibió"
                   : remito.recibidoPor
-                  ? `${remito.clase === "api" ? "validó" : "recibió"} ${remito.recibidoPor.nombreUsuario}${
+                  ? `${remitoLlevaApi(remito.clase) ? "validó" : "recibió"} ${remito.recibidoPor.nombreUsuario}${
                       remito.fechaRecepcion ? ` el ${formatearFechaLocal(remito.fechaRecepcion)}` : ""
                     }`
                   : "anterior a la recepción"}
@@ -803,8 +812,8 @@ const RecepcionHuevosPage = () => {
     }
   };
 
-  const aValidar = pendientes.filter((r) => r.clase === "api");
-  const enViaje = pendientes.filter((r) => r.clase !== "api");
+  const aValidar = pendientes.filter((r) => remitoLlevaApi(r.clase));
+  const enViaje = pendientes.filter((r) => !remitoLlevaApi(r.clase));
 
   // Totales de lo que sigue en la granja, por tipo.
   const granjaPorTipo = TIPOS_HUEVO_KEYS.reduce(

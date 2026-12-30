@@ -69,12 +69,18 @@ export const TIPOS_HUEVO_VENTA = TIPOS_HUEVO.filter((t) => !t.incubable).map((t)
 
 // Remitos separados (2026-10-04): el de API lleva solo los incubables y el de
 // consumo el resto (consumo + doble yema). Cada uno lo recibe otra persona.
+// Desde el 2026-12-30 el mismo papel puede traer los dos ("mixto", pedido del
+// usuario: el número es único por envío): el consumo entra al cargarlo y el API
+// queda a validar por la incubadora.
 export const CLASES_REMITO = [
-  { key: "api",     label: "API",     tipos: TIPOS_HUEVO_INCUBABLES, clase: "success", icono: "bi-thermometer-half" },
-  { key: "consumo", label: "Consumo", tipos: TIPOS_HUEVO_VENTA,      clase: "primary", icono: "bi-egg" },
+  { key: "api",     label: "API",           tipos: TIPOS_HUEVO_INCUBABLES, clase: "success", icono: "bi-thermometer-half" },
+  { key: "consumo", label: "Consumo",       tipos: TIPOS_HUEVO_VENTA,      clase: "primary", icono: "bi-egg" },
+  { key: "mixto",   label: "API + consumo", tipos: TIPOS_HUEVO_KEYS,       clase: "dark",    icono: "bi-layers" },
 ];
 export const etiquetaClaseRemito = (clase) =>
   CLASES_REMITO.find((c) => c.key === clase)?.label || "API + consumo (anterior)";
+/** El remito lleva API que valida la incubadora. */
+export const remitoLlevaApi = (clase) => clase === "api" || clase === "mixto";
 
 /** Suma los incubables de un objeto { apiLimpioCinta: n, ... }. */
 export const sumarIncubables = (porTipo = {}) =>
