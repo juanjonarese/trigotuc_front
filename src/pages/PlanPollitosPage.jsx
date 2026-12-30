@@ -37,6 +37,7 @@ import {
 } from "../utils/planPollitos";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/escapeHtml";
+import { conFaltaStock } from "../utils/faltaStockPollitos";
 import { imprimirOrdenCargaPollitos, imprimirOrdenCargaGranja } from "../utils/imprimirOrdenCargaPollitos";
 import CamionPollitosModal from "../components/CamionPollitosModal";
 
@@ -1306,11 +1307,13 @@ const PlanPollitosPage = () => {
     });
     if (!isConfirmed) return;
     try {
-      const orden = await crearOrdenCargaPollitos({
+      const orden = await conFaltaStock((extra) => crearOrdenCargaPollitos({
         cliente: linea.cliente._id,
         cantidad: linea.cantidad,
         reserva: linea._id,
-      });
+        ...extra,
+      }), "Emitir igual");
+      if (!orden) return;
       await cargar({ silencioso: true });
       const imprimir = await Swal.fire({
         icon: "success",

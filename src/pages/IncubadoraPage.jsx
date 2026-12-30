@@ -1507,14 +1507,20 @@ const NacimientoModal = ({ tanda, onClose, onHecho }) => {
         observaciones: observaciones || undefined,
       });
       onHecho();
+      // Con la última tanda de la carga se entregan solas las órdenes de la forrajería (30/12).
+      const entregadas = actualizada.ordenesEntregadas || [];
+      const sinEntregar = actualizada.ordenesSinEntregar || [];
+      const hayOrdenes = entregadas.length > 0 || sinEntregar.length > 0;
       Swal.fire({
-        icon: "success",
+        icon: sinEntregar.length ? "warning" : "success",
         title: "Nacimiento registrado",
-        text: `${formatearNumero(nacidos)} pollitos listos para la venta · rendimiento ${formatearPorcentaje(
-          actualizada.rendimiento
-        )}`,
-        timer: 3000,
-        showConfirmButton: false,
+        text:
+          `${formatearNumero(nacidos)} pollitos nacidos · rendimiento ${formatearPorcentaje(actualizada.rendimiento)}.` +
+          (entregadas.length
+            ? ` Se descontaron ${formatearNumero(entregadas.reduce((a, o) => a + o.cantidad, 0))} pollitos de ${entregadas.length} orden(es) a la forrajería.`
+            : "") +
+          (sinEntregar.length ? ` No se pudieron entregar: ${sinEntregar.map((o) => `${o.numero} (${o.motivo})`).join(", ")}.` : ""),
+        ...(hayOrdenes ? {} : { timer: 3000, showConfirmButton: false }),
       });
     } catch (err) {
       Swal.fire("Error", err.message || "No se pudo registrar el nacimiento.", "error");

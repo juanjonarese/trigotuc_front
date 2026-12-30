@@ -67,12 +67,12 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
       onEmitido?.();
     } catch (err) {
       // No alcanza el stock (17/12, pedido del usuario: "que salga el mensaje pero que les
-      // permita emitir"): se avisa y se puede emitir igual; las que no entran quedan pendientes.
+      // permita emitir"): se avisa y se puede emitir igual; el stock queda en negativo (30/12).
       if (err.codigo === "falta_stock") {
         setSaving(false);
         const { isConfirmed } = await Swal.fire({
           icon: "warning", title: "No alcanza el stock",
-          html: `${escapeHtml(err.message)}<br><br>Si emitís igual, se emiten todas las órdenes y se entregan las de la forrajería mientras alcance el stock. <b>Las que no entran quedan pendientes</b>: después se entregan o se corrigen en Órdenes de carga.`,
+          html: `${escapeHtml(err.message)}<br><br>Si emitís igual, se emiten todas las órdenes y se entregan las de la forrajería. <b>El stock queda en negativo</b> hasta el próximo nacimiento.`,
           showCancelButton: true, confirmButtonText: "Emitir igual", cancelButtonText: "Volver a revisar",
         });
         if (isConfirmed) return emitir(true);
@@ -198,15 +198,15 @@ const CamionPollitosModal = ({ fila, onCerrar, onEmitido }) => {
                       ? <>Camión <strong>{hecho.viaje.numero}</strong>: {fmt(hecho.total)} pollitos a la forrajería.</>
                       : <>Sin camión: todos retiran en la incubadora.</>}
                     {hecho.totalIncubadora > 0 && <> Retiran en la incubadora: {fmt(hecho.totalIncubadora)}.</>}
-                    {hecho.sinEntregar?.length > 0 && (
+                    {hecho.entregadas > 0 && hecho.stock < 0 && (
                       <div className="mt-1 text-danger">
                         <i className="bi bi-exclamation-triangle me-1"></i>
-                        No alcanzó el stock: <strong>{hecho.sinEntregar.join(", ")}</strong> quedaron pendientes (se entregan o se corrigen en Órdenes de carga).
+                        No alcanzó el stock: quedó en <strong>{fmt(hecho.stock)}</strong>.
                       </div>
                     )}
                     {hecho.entregadas > 0
                       ? <div className="mt-1">Las de la forrajería quedaron <strong>entregadas</strong>: los pollitos ya se descontaron del stock.</div>
-                      : hecho.viaje && <div className="mt-1">La carga todavía no nació: las órdenes quedan pendientes y se entregan cuando nazcan.</div>}
+                      : hecho.viaje && <div className="mt-1">La carga todavía no nació: las órdenes quedan pendientes y las de la forrajería se entregan solas al registrar el nacimiento.</div>}
                   </div>
                   <ul className="list-group small mb-3">
                     {hecho.ordenes.map((o) => (

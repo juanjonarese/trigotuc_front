@@ -14,6 +14,7 @@ import {
 import { formatearFechaLocal, ajustarFechaParaGuardar, obtenerFechaHoy } from "../utils/dateUtils";
 import { formatearNumero } from "../utils/reproductoresUtils";
 import Swal from "sweetalert2";
+import { conFaltaStock } from "../utils/faltaStockPollitos";
 import { escapeHtml } from "../utils/escapeHtml";
 import { imprimirOrdenCargaPollitos, imprimirOrdenCamionPollitos, imprimirCamionYClientesPollitos } from "../utils/imprimirOrdenCargaPollitos";
 
@@ -107,10 +108,6 @@ const OrdenCargaPollitosPage = () => {
       Swal.fire("Falta la cantidad", "Cargá cuántos pollitos lleva la orden.", "warning");
       return;
     }
-    if (excede) {
-      Swal.fire("Stock insuficiente", `Quedan ${formatearNumero(libre)} pollitos libres.`, "warning");
-      return;
-    }
 
     setSaving(true);
     try {
@@ -122,12 +119,14 @@ const OrdenCargaPollitosPage = () => {
       };
 
       if (editando) {
-        await actualizarOrdenCargaPollitos(editando._id, payload);
+        const editada = await conFaltaStock((extra) => actualizarOrdenCargaPollitos(editando._id, { ...payload, ...extra }), "Guardar igual");
+        if (!editada) return;
         limpiarFormulario();
         await cargar();
         Swal.fire({ icon: "success", title: "Orden actualizada", timer: 1800, showConfirmButton: false });
       } else {
-        const orden = await crearOrdenCargaPollitos(payload);
+        const orden = await conFaltaStock((extra) => crearOrdenCargaPollitos({ ...payload, ...extra }), "Emitir igual");
+        if (!orden) return;
         limpiarFormulario();
         await cargar();
         const { isConfirmed } = await Swal.fire({
@@ -184,12 +183,13 @@ const OrdenCargaPollitosPage = () => {
     if (!isConfirmed) return;
 
     try {
-      const entregada = await entregarOrdenCargaPollitos(orden._id, { cantidadReal: Number(value) });
+      const entregada = await conFaltaStock((extra) => entregarOrdenCargaPollitos(orden._id, { cantidadReal: Number(value), ...extra }), "Entregar igual");
+      if (!entregada) return;
       await cargar();
       Swal.fire({
         icon: "success",
         title: `Orden ${entregada.numero} entregada`,
-        text: `${formatearNumero(entregada.cantidadReal)} pollitos descontados de ${entregada.lineas.length} tanda(s).`,
+        text: `${formatearNumero(entregada.cantidadReal)} pollitos descontados del stock.${entregada.faltante ? ` ${formatearNumero(entregada.faltante)} quedaron en negativo.` : ""}`,
         timer: 2800,
         showConfirmButton: false,
       });
@@ -270,7 +270,7 @@ const OrdenCargaPollitosPage = () => {
                   <div className="col-6 col-md-3">
                     <div className="border rounded p-2 text-center">
                       <div className="text-muted small">Nacidos en stock</div>
-                      <div className="h5 fw-bold mb-0">{formatearNumero(stock?.total)}</div>
+                      <div className={`h5 fw-bold mb-0 ${stock?.total < 0 ? "text-danger" : ""}`}>{formatearNumero(stock?.total)}</div>
                     </div>
                   </div>
                   <div className="col-6 col-md-3">
@@ -300,6 +300,12 @@ const OrdenCargaPollitosPage = () => {
                   </div>
                 </div>
 
+                {stock?.total < 0 && (
+                  <div className="alert alert-danger mb-0 mt-3 small">
+                    <i className="bi bi-exclamation-triangle me-1"></i>
+                    Stock en negativo: se entregaron {formatearNumero(-stock.total)} pollitos más de los que había. Se cubren solos con el próximo nacimiento.
+                  </div>
+                )}
                 {(stock?.total ?? 0) === 0 && (
                   <div className="alert alert-warning mb-0 mt-3 small">
                     <i className="bi bi-exclamation-triangle me-1"></i>
@@ -360,10 +366,9 @@ const OrdenCargaPollitosPage = () => {
                         type="number"
                         className="form-control"
                         min="1"
-                        max={libre || undefined}
                         value={cantidad}
                         onChange={(e) => setCantidad(e.target.value)}
-                        placeholder={`Hasta ${formatearNumero(libre)}`}
+                        placeholder={`Libres: ${formatearNumero(libre)}`}
                       />
                     </div>
                   </div>
@@ -375,7 +380,7 @@ const OrdenCargaPollitosPage = () => {
                         <div className="mt-1">
                           <i className="bi bi-exclamation-triangle me-1"></i>
                           Solo quedan {formatearNumero(libre)} libres (el resto ya está comprometido
-                          en otras órdenes pendientes).
+                          en otras órdenes pendientes). Se puede emitir igual, confirmando.
                         </div>
                       ) : (
                         <span className="text-muted">
