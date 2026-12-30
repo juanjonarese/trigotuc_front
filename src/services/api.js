@@ -454,6 +454,12 @@ export const obtenerPresupuestoDevolucionForratuc = async (numero) => {
   return handleResponse(response);
 };
 
+// Roturas y devoluciones por causa, entre dos fechas (30/12).
+export const obtenerDevolucionesForratuc = async ({ desde, hasta }) => {
+  const response = await fetch(`${API_URL}/stock-forratuc/devoluciones?${new URLSearchParams({ desde, hasta })}`, { headers: getAuthHeaders() });
+  return handleResponse(response);
+};
+
 export const anularIngresoAlimentoForratuc = async (id) => {
   const response = await fetch(`${API_URL}/stock-forratuc/alimento/ingresos/${id}/anular`, {
     method: "PATCH", headers: getAuthHeaders(),

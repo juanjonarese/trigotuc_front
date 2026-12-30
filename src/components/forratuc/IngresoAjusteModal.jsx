@@ -27,6 +27,7 @@ const avisar = (titulo, texto) => Swal.fire(titulo, texto, "warning");
 const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], conteoMinimo = 10, onClose, onGuardado }) => {
   const [motivo, setMotivo] = useState("");
   const [deposito, setDeposito] = useState(depositos.find((d) => d.key === "forrajeria")?.key || depositos[0]?.key || "");
+  const [causa, setCausa] = useState(""); // devolución (30/12): de una lista
   const [observaciones, setObservaciones] = useState("");
   const [renglones, setRenglones] = useState([renglonVacio()]); // conteo
   const [numero, setNumero] = useState("");
@@ -36,9 +37,12 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
   const [saving, setSaving] = useState(false);
 
   const def = motivos.find((m) => m.key === motivo);
+  const causaDef = def?.causas?.find((c) => c.key === causa);
+  const pideDetalle = Boolean(def?.causa || causaDef?.detalle);
 
   const elegirMotivo = (m) => {
     setMotivo(m);
+    setCausa("");
     setCantidades({});
   };
 
@@ -94,7 +98,8 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
     e.preventDefault();
     if (!motivo) return avisar("Falta el motivo", "Elegí por qué entra la mercadería.");
     if (motivo === "devolucion_cliente" && !presupuesto) return avisar("Falta el presupuesto", "Buscá el presupuesto de la devolución.");
-    if (def?.causa && !observaciones.trim()) return avisar("Falta la causa", "Escribí la causa.");
+    if (def?.causas && !causa) return avisar("Falta la causa", "Elegí por qué lo devuelve.");
+    if (pideDetalle && !observaciones.trim()) return avisar("Falta la causa", "Escribí la causa.");
     const lineas = motivo === "conteo"
       ? renglones.filter((r) => r.alimento || r.cantidad).map((r) => ({ alimento: r.alimento, bolsas: Number(r.cantidad) }))
       : (conTope || []).filter((l) => Number(cantidades[l.alimento]) > 0).map((l) => ({ alimento: l.alimento, bolsas: Number(cantidades[l.alimento]) }));
@@ -108,7 +113,7 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
     setSaving(true);
     try {
       const r = await registrarIngresoAlimentoForratuc({
-        motivo, deposito, lineas, observaciones: observaciones.trim() || undefined,
+        motivo, causa: def?.causas ? causa : undefined, deposito: causaDef?.aProduccion ? "planta" : deposito, lineas, observaciones: observaciones.trim() || undefined,
         ...(motivo === "devolucion_cliente" ? { presupuesto: presupuesto._id } : {}),
       });
       if (!(await avisarPedidoAjuste(r, "El ingreso")))
@@ -141,7 +146,7 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
                 </div>
                 <div className="col-12 col-md-5">
                   <label className="form-label fw-semibold small mb-1">Entra a</label>
-                  <select className="form-select" value={deposito} onChange={(e) => setDeposito(e.target.value)}>
+                  <select className="form-select" value={causaDef?.aProduccion ? "planta" : deposito} disabled={Boolean(causaDef?.aProduccion)} onChange={(e) => setDeposito(e.target.value)}>
                     {depositos.map((d) => <option key={d.key} value={d.key}>{d.etiqueta}</option>)}
                   </select>
                 </div>
@@ -166,13 +171,24 @@ const IngresoAjusteModal = ({ depositos = [], productos = [], motivos = [], cont
                   </div>
                 )}
 
+                {def?.causas && (
+                  <div className="col-12">
+                    <label className="form-label fw-semibold small mb-1">Causa <span className="text-danger">*</span></label>
+                    <select className="form-select" value={causa} onChange={(e) => setCausa(e.target.value)}>
+                      <option value="">Elegí la causa…</option>
+                      {def.causas.map((c) => <option key={c.key} value={c.key}>{c.etiqueta}</option>)}
+                    </select>
+                    {causaDef?.aProduccion && <div className="form-text">No queda para la venta: entra directo al Depósito Producción.</div>}
+                  </div>
+                )}
+
                 {motivo && (
                   <div className="col-12">
                     <label className="form-label fw-semibold small mb-1">
-                      {def?.causa ? <>Causa <span className="text-danger">*</span></> : <>Detalle <span className="text-muted fw-normal">(opcional)</span></>}
+                      {pideDetalle ? <>{def?.causa ? "Causa" : "Detalle"} <span className="text-danger">*</span></> : <>Detalle <span className="text-muted fw-normal">(opcional)</span></>}
                     </label>
                     <input className="form-control" value={observaciones} maxLength={200}
-                      placeholder={motivo === "conteo" ? "Por qué hay diferencia" : motivo === "devolucion_cliente" ? "Por qué la devuelve" : ""}
+                      placeholder={motivo === "conteo" ? "Por qué hay diferencia" : motivo === "devolucion_cliente" ? "Qué pasó" : ""}
                       onChange={(e) => setObservaciones(e.target.value)} />
                   </div>
                 )}

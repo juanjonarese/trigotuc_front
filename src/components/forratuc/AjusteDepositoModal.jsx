@@ -26,12 +26,14 @@ const fmt = (n) => Number(n || 0).toLocaleString("es-AR");
 const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], conteoMinimo = 10, onClose, onGuardado }) => {
   const [deposito, setDeposito] = useState(depositos.find((d) => d.key === "forrajeria")?.key || depositos[0]?.key || "");
   const [motivo, setMotivo] = useState("");
+  const [causa, setCausa] = useState(""); // 30/12: devolución a Producción
   const [observaciones, setObservaciones] = useState("");
   // A quién / adónde va la mercadería (19/11): sale en la constancia firmada.
   const [entregadoA, setEntregadoA] = useState("");
   const [renglones, setRenglones] = useState([renglonVacio()]);
   const [saving, setSaving] = useState(false);
-  const pideCausa = Boolean(motivos.find((m) => m.key === motivo)?.causa);
+  const def = motivos.find((m) => m.key === motivo);
+  const pideCausa = Boolean(def?.causa || def?.causas?.find((c) => c.key === causa)?.detalle);
   const pasaMinimo = motivo === "conteo" && renglones.some((r) => Number(r.cantidad) > conteoMinimo);
 
   // Los que van en el depósito, o que tienen algo ahí (25/11).
@@ -50,8 +52,9 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], con
     const usados = renglones.filter((r) => r.alimento || r.cantidad);
     if (!deposito) return Swal.fire("Falta el depósito", "Elegí de qué depósito sale.", "warning");
     if (!motivo) return Swal.fire("Falta el motivo", "Elegí por qué se saca.", "warning");
-    if (motivo === "rotura" && deposito === "planta")
-      return Swal.fire("No hace falta", "Lo que se rompe en Producción sigue en ese depósito: no hay nada que ajustar.", "info");
+    if (def?.vuelve && deposito === "planta")
+      return Swal.fire("No hace falta", "Lo que está en Producción sigue en ese depósito: no hay nada que ajustar.", "info");
+    if (def?.causas && !causa) return Swal.fire("Falta la causa", "Elegí por qué se devuelve.", "warning");
     if (pideCausa && !observaciones.trim()) return Swal.fire("Falta la causa", "Escribí qué pasó.", "warning");
     if (usados.length === 0) return Swal.fire("Sin productos", "Cargá al menos un producto.", "warning");
     for (const [i, r] of usados.entries()) {
@@ -82,7 +85,7 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], con
     setSaving(true);
     try {
       const ajuste = await registrarAjusteDepositoForratuc({
-        deposito, motivo, observaciones: observaciones.trim() || undefined, entregadoA: entregadoA.trim() || undefined,
+        deposito, motivo, causa: def?.causas ? causa : undefined, observaciones: observaciones.trim() || undefined, entregadoA: entregadoA.trim() || undefined,
         lineas: usados.map((r) => ({ alimento: r.alimento, bolsas: Number(r.cantidad) })),
       });
       // 14/12: si no es el superadmin, quedó como pedido de autorización (sin constancia todavía).
@@ -121,11 +124,20 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], con
                 </div>
                 <div className="col-12 col-md-5">
                   <label className="form-label fw-semibold small mb-1">Motivo</label>
-                  <select className="form-select" value={motivo} onChange={(e) => setMotivo(e.target.value)}>
+                  <select className="form-select" value={motivo} onChange={(e) => { setMotivo(e.target.value); setCausa(""); }}>
                     <option value="">Elegí el motivo…</option>
                     {motivos.map((m) => <option key={m.key} value={m.key}>{m.etiqueta}</option>)}
                   </select>
                 </div>
+                {def?.causas && (
+                  <div className="col-12">
+                    <label className="form-label fw-semibold small mb-1">Causa <span className="text-danger">*</span></label>
+                    <select className="form-select" value={causa} onChange={(e) => setCausa(e.target.value)}>
+                      <option value="">Elegí la causa…</option>
+                      {def.causas.map((c) => <option key={c.key} value={c.key}>{c.etiqueta}</option>)}
+                    </select>
+                  </div>
+                )}
                 <div className="col-12 col-md-5">
                   <label className="form-label fw-semibold small mb-1">
                     Se entrega a <span className="text-muted fw-normal">(opcional)</span>
@@ -135,7 +147,7 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], con
                 </div>
                 <div className="col-12 col-md-7">
                   <label className="form-label fw-semibold small mb-1">
-                    {pideCausa ? "Causa" : "Detalle"} {pideCausa ? <span className="text-danger">*</span> : <span className="text-muted fw-normal">(opcional)</span>}
+                    {def?.causa ? "Causa" : "Detalle"} {pideCausa ? <span className="text-danger">*</span> : <span className="text-muted fw-normal">(opcional)</span>}
                   </label>
                   <input className="form-control" value={observaciones} maxLength={200}
                     placeholder="Ej.: se mojaron con la lluvia, se rompieron al descargar…" onChange={(e) => setObservaciones(e.target.value)} />
@@ -189,9 +201,9 @@ const AjusteDepositoModal = ({ depositos = [], productos = [], motivos = [], con
                   Un ajuste por conteo tiene que ser mínimo. Pasa de {conteoMinimo}: se puede pedir, y quien autoriza lo va a ver marcado.
                 </div>
               )}
-              {motivo === "rotura" && (
+              {def?.vuelve && (
                 <div className="alert alert-info small mt-3 mb-0">
-                  Lo roto sigue en el stock: sale de este depósito y entra solo al <strong>Depósito Producción</strong>.
+                  {motivo === "rotura" ? "Lo roto" : "Lo devuelto"} sigue en el stock: sale de este depósito y entra solo al <strong>Depósito Producción</strong>.
                 </div>
               )}
               <div className="alert alert-light border small mt-3 mb-0">

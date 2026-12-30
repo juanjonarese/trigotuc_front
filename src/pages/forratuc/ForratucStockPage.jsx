@@ -9,6 +9,7 @@ import { imprimirConteoDepositos, imprimirAjusteDeposito } from "../../utils/for
 import { exportarConteoExcel, grupoDeposito, seccionesConteo } from "../../utils/forratuc/conteoStock";
 import IngresoAjusteModal from "../../components/forratuc/IngresoAjusteModal";
 import AjusteDepositoModal from "../../components/forratuc/AjusteDepositoModal";
+import InformeDevolucionesModal from "../../components/forratuc/InformeDevolucionesModal";
 import AjusteHuevoModal from "../../components/forratuc/AjusteHuevoModal";
 import ConteoStockModal from "../../components/forratuc/ConteoStockModal";
 import { Cuadro, Grupo, TarjetaLugar, CuadrosDeposito, HistorialStock } from "../../components/forratuc/StockPiezas";
@@ -43,6 +44,7 @@ const ForratucStockPage = () => {
   const [loading, setLoading] = useState(true);
   const [ingresoAbierto, setIngresoAbierto] = useState(false);
   const [ajusteAbierto, setAjusteAbierto] = useState(false);
+  const [devolucionesAbierto, setDevolucionesAbierto] = useState(false); // 30/12
   const [ajusteHuevoAbierto, setAjusteHuevoAbierto] = useState(false); // 09/12
   // Planilla de conteo (25/11): { extras } mientras el modal está abierto.
   const [conteo, setConteo] = useState(null);
@@ -204,7 +206,7 @@ const ForratucStockPage = () => {
             <i className="bi bi-boxes me-2 text-warning"></i>
             Forratuc — Stock
           </h1>
-          <div className="d-flex gap-2">
+          <div className="d-flex flex-wrap gap-2">
             {tienePermiso("forratuc.stock.ingresar") && (
             <button className="btn btn-success btn-sm" onClick={() => setIngresoAbierto(true)} disabled={!stock}>
               <i className="bi bi-box-arrow-in-down me-1"></i>Ingresar mercadería
@@ -220,6 +222,9 @@ const ForratucStockPage = () => {
               <i className="bi bi-egg me-1"></i>Ajustar huevo
             </button>
             )}
+            <button className="btn btn-outline-primary btn-sm" onClick={() => setDevolucionesAbierto(true)}>
+              <i className="bi bi-arrow-return-left me-1"></i>Roturas y devoluciones
+            </button>
             <button className="btn btn-outline-primary btn-sm" onClick={imprimirConteo} disabled={!stock}>
               <i className="bi bi-printer me-1"></i>Planilla de conteo
             </button>
@@ -420,6 +425,8 @@ const ForratucStockPage = () => {
             onGuardado={() => { setAjusteHuevoAbierto(false); actualizar(); }}
           />
         )}
+
+        {devolucionesAbierto && <InformeDevolucionesModal onClose={() => setDevolucionesAbierto(false)} />}
 
         {ajusteAbierto && stock && (
           <AjusteDepositoModal
