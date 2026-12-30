@@ -7,6 +7,7 @@ const DashboardPage = lazyConRecarga(() => import("./pages/DashboarPage"));
 const ClientesPage = lazyConRecarga(() => import("./pages/ClientesPage"));
 const ProveedoresPage = lazyConRecarga(() => import("./pages/ProveedoresPage"));
 const ProveedoresEmpresaPage = lazyConRecarga(() => import("./pages/ProveedoresEmpresaPage"));
+const TicketsPage = lazyConRecarga(() => import("./pages/TicketsPage"));
 const PersonalPage = lazyConRecarga(() => import("./pages/PersonalPage"));
 const GranjaDashboardPage = lazyConRecarga(() => import("./pages/GranjaDashboardPage"));
 const LoteCreatePage = lazyConRecarga(() => import("./pages/LoteCreatePage"));
@@ -141,6 +142,7 @@ function App() {
         <Route path="/proveedores" element={<ProtectedRoute><ProveedoresPage /></ProtectedRoute>} />
         <Route path="/personal" element={<ProtectedRoute><PersonalPage /></ProtectedRoute>} />
         <Route path="/camiones" element={<ProtectedRoute><CamionesPage /></ProtectedRoute>} />
+        <Route path="/tickets" element={<ProtectedRoute><TicketsPage /></ProtectedRoute>} />
         <Route path="/rendiciones" element={<ProtectedRoute><RendicionesPendientesPage /></ProtectedRoute>} />
         <Route path="/cuentas-corrientes" element={<Navigate to="/forratuc/cuentas-corrientes" replace />} />
 

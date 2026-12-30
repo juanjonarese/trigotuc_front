@@ -4,6 +4,7 @@ import "../css/DashboardPage.css";
 import usePushNotification from "../hooks/usePushNotification";
 import AsistenteFlotante from "./AsistenteFlotante";
 import PopupAjustesStock from "./PopupAjustesStock";
+import ItemMenuTickets from "./ItemMenuTickets";
 import BannerPrueba from "./BannerPrueba";
 import { empresaActual as calcularEmpresaActual, obtenerEmpresasUsuario, colorEmpresa, nombreEmpresa } from "../utils/empresas";
 import { entradaEmpresa, refrescarPermisos, tienePermiso, EVENTO_PERMISOS } from "../utils/permisos";
@@ -314,6 +315,9 @@ const Layout = ({ children }) => {
                     <span>Rendiciones pendientes</span>
                   </a>
                 )}
+
+                {/* Tickets (30/12): pedidos, errores y consultas sobre el sistema. */}
+                {tienePermiso("tickets") && <ItemMenuTickets />}
 
                 {/* Actividad: solo superadmin. El log dice quién hizo cada cosa,
                     incluido el propio admin, así que mirarlo es del que audita.

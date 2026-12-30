@@ -126,6 +126,7 @@ const RUTAS_PERMISO = [
   { ruta: "/proveedores", claves: ["altas.proveedores"] },
   { ruta: "/camiones", claves: ["altas.camiones"] },
   { ruta: "/rendiciones", claves: ["rendiciones"] },
+  { ruta: "/tickets", claves: ["tickets"] },
   { ruta: "/personal", claves: ["superadmin"] },
 ];
 
